@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.github.thxmasj.ncpeh</groupId>
+    <artifactId>ncpeh-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- The FHIR API of the contact point, which the contact points of the countries of treatment ask for Patient
+       Summaries, and migrates the schema -->
+  <artifactId>ncpeh-api</artifactId>
+
+  <build>
+    <finalName>ncpeh-api</finalName>
+    <plugins>
+      <plugin>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.github.thxmasj.ncpeh.api.Ncpeh</mainClass>
+              <addClasspath>true</addClasspath>
+              <classpathPrefix>lib/</classpathPrefix>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.github.thxmasj.ncpeh</groupId>
+      <artifactId>ncpeh-domain</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>database-mssql</artifactId>
+    </dependency>
+    <dependency>
+      <!-- The stubs of the national services, which the tests run in the same process -->
+      <groupId>com.github.thxmasj.ncpeh</groupId>
+      <artifactId>ncpeh-sources</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

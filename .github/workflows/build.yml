@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+# GITHUB_TOKEN reads the backend libraries and the Kafka transport from GitHub Packages
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # The tests, against SQL Server and a Kafka broker
+  build:
+    runs-on: ubuntu-latest
+    # Fails a hanging build, e.g. a database or broker that doesn't start, rather than waiting for GitHub's limit of 6
+    # hours
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Start test database
+        run: bin/start-mssql.sh
+      - name: Start Kafka
+        run: bin/start-kafka.sh
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+      - name: Write the credentials of GitHub Packages
+        run: bin/write-maven-settings.sh
+      - name: Build and test
+        run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The containers are removed when they stop, so their logs are shown while they run
+      - name: Show the logs of the database and the broker
+        if: failure()
+        run: docker logs mssql; docker logs kafka
+
+  # The images, built in quick build mode (-Ob), as this job only checks that they run, together, as in
+  # compose.yaml
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+      - name: Write the credentials of GitHub Packages
+        run: bin/write-maven-settings.sh
+      - name: Build the jars
+        run: mvn -B package -DskipTests -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate the keys of the demo
+        run: bin/generate-keys.sh
+      - name: Build the images
+        run: docker compose build --build-arg NATIVE_IMAGE_OPTS="-Ob -H:+ReportExceptionStackTraces"
+      - name: Run them
+        run: docker compose up --detach --no-build
+      - name: Check that a summary is answered, and its disclosure logged
+        run: bin/check-compose.sh
+      - name: Show the logs
+        if: always()
+        run: docker compose logs

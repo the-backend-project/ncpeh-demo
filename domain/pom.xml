@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.github.thxmasj.ncpeh</groupId>
+    <artifactId>ncpeh-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- The requests for Patient Summaries, which the processes share: how a summary is collected from the national
+       services, assembled, validated and disclosed. A library of the application, not a process: no main class and no
+       native image. -->
+  <artifactId>ncpeh-domain</artifactId>
+
+  <dependencies>
+    <dependency>
+      <!-- The requests are answered on the requests of the inbox -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>http-inbox</artifactId>
+    </dependency>
+    <dependency>
+      <!-- The national services are asked by outbox requests -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>http-outbox</artifactId>
+    </dependency>
+    <dependency>
+      <!-- A disclosure is published to Kafka -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>kafka-outbox</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>ca.uhn.hapi.fhir</groupId>
+      <artifactId>hapi-fhir-structures-r4</artifactId>
+    </dependency>
+    <dependency>
+      <!-- Validates the summaries against the profiles -->
+      <groupId>ca.uhn.hapi.fhir</groupId>
+      <artifactId>hapi-fhir-validation</artifactId>
+    </dependency>
+    <dependency>
+      <!-- The definitions of FHIR R4 itself, which the profiles are built on -->
+      <groupId>ca.uhn.hapi.fhir</groupId>
+      <artifactId>hapi-fhir-validation-resources-r4</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>ca.uhn.hapi.fhir</groupId>
+      <artifactId>hapi-fhir-caching-caffeine</artifactId>
+    </dependency>
+    <dependency>
+      <!-- The stubs of the national services, whose answers the tests assemble summaries of -->
+      <groupId>com.github.thxmasj.ncpeh</groupId>
+      <artifactId>ncpeh-sources</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- The FHIR packages of the profiles the summaries are validated against, and those they depend on, downloaded
+             from the FHIR package registry when building, checked against their SHA-256, and put on the class path, so
+             that the validator never fetches anything when it runs. The Patient Summary profiles of HL7 Europe come
+             first, then the International Patient Summary, which they derive from, then the packages they depend on. -->
+        <groupId>io.github.download-maven-plugin</groupId>
+        <artifactId>download-maven-plugin</artifactId>
+        <version>2.2.0</version>
+        <configuration>
+          <outputDirectory>${project.build.outputDirectory}/fhir/packages</outputDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>hl7.fhir.eu.eps</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.eu.eps/1.0.0-ballot</uri>
+              <outputFileName>hl7.fhir.eu.eps-1.0.0-ballot.tgz</outputFileName>
+              <sha256>e0fff1fb20d3daf75609259faa6b860131ebf4fc8890bb68f0da882307afc33c</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.uv.ips</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.uv.ips/2.0.0</uri>
+              <outputFileName>hl7.fhir.uv.ips-2.0.0.tgz</outputFileName>
+              <sha256>b3964eba08ee699bc121b905c4290641e54dd34f2cf3b5cd3edeb08a40a66979</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.eu.base</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.eu.base/2.0.0</uri>
+              <outputFileName>hl7.fhir.eu.base-2.0.0.tgz</outputFileName>
+              <sha256>b2858677ae11245bbc768ced2e205c5354ebf71ae8d7a7a0f2915c3eb6124999</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.eu.extensions.r4</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.eu.extensions.r4/1.3.0</uri>
+              <outputFileName>hl7.fhir.eu.extensions.r4-1.3.0.tgz</outputFileName>
+              <sha256>8510e930856961d550c04d43f243ef0bdcb27089431fe183ab11c7f805f0c2f1</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>ihe.pharm.mpd.r4</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/ihe.pharm.mpd.r4/1.0.0-comment-2</uri>
+              <outputFileName>ihe.pharm.mpd.r4-1.0.0-comment-2.tgz</outputFileName>
+              <sha256>05eda0d1871d2980cb13023d18a5a9618c9945c3a85cf721c14c5e989e0d3776</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.uv.ipa</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.uv.ipa/1.1.0</uri>
+              <outputFileName>hl7.fhir.uv.ipa-1.1.0.tgz</outputFileName>
+              <sha256>013b9f91683c496fc09eed93a8798b47dcbfb775587890fa3e11253a2409feef</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.uv.extensions.r4</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.uv.extensions.r4/5.3.0</uri>
+              <outputFileName>hl7.fhir.uv.extensions.r4-5.3.0.tgz</outputFileName>
+              <sha256>dfbc3ac95df91ed845cc6b60920d2875f679361fa0e16f227cee93c4a9ab2104</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.fhir.uv.xver-r5.r4</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.fhir.uv.xver-r5.r4/0.1.0</uri>
+              <outputFileName>hl7.fhir.uv.xver-r5.r4-0.1.0.tgz</outputFileName>
+              <sha256>7ee6f04d78ced803dd567559a0d178bafbd2d3b71db61bbbf6b15c796a1a664d</sha256>
+            </configuration>
+          </execution>
+          <execution>
+            <id>hl7.terminology.r4</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <uri>https://packages.fhir.org/hl7.terminology.r4/7.1.0</uri>
+              <outputFileName>hl7.terminology.r4-7.1.0.tgz</outputFileName>
+              <sha256>1cb0cd5601972925fcd04f2c175d9cc63a9ecd9346a91a6e735f1a865dc5fba1</sha256>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>

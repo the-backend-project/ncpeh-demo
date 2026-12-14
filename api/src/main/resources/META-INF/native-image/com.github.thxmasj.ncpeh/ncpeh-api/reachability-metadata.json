@@ -1,0 +1,10 @@
+{
+  "reflection": [
+    {
+      "type": "com.github.thxmasj.ncpeh.api.Api$Query",
+      "allDeclaredFields": true,
+      "allDeclaredMethods": true,
+      "allDeclaredConstructors": true
+    }
+  ]
+}

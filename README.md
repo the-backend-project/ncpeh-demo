@@ -1,0 +1,261 @@
+# ncpeh-demo
+
+A demo of a National Contact Point for eHealth (NCPeH), for Norway as the country of affiliation: it shares the
+Patient Summaries of Norwegian patients with health professionals in other countries of
+[MyHealth@EU](https://health.ec.europa.eu/ehealth-digital-health-and-care/electronic-cross-border-health-services_en),
+as [FHIR R4](https://hl7.org/fhir/R4/) documents of the
+[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) profiles.
+
+> **This is a demo, not Norway's contact point.** The national services it asks are stubs with made-up patients, and
+> it is not connected to MyHealth@EU. See [MyHealth@EU today](#myhealtheu-today) for how it differs from the real
+> infrastructure, and [Gaps](#gaps) for what is left out.
+
+It is written in Kotlin on the libraries of [the backend project](https://the-backend-project.github.io/backend/),
+with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
+[HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/) and the Kafka transport of
+[transport-kafka](https://github.com/the-backend-project/transport-kafka). What it shows:
+
+- **The event log is the audit trail.** Each request for a summary is an entity, whose events say who asked for which
+  patient's summary, from which country and for what purpose, which national services answered, and what was disclosed
+  or why not. Personal data is masked in the events where the log doesn't need it. Refusals, failures and an
+  unavailable national service are Warning events, for the operators' dashboards.
+- **A doctor abroad is waiting.** The national services are asked by at-most-once outbox requests with a short
+  timeout. A service that fails or is slow doesn't fail the summary: its sections say that the information is
+  unavailable.
+- **The patient sees who looked.** Every disclosure is published to Kafka by the Kafka outbox, and a citizen portal
+  consumes them with the Kafka inbox into an access log of each patient.
+
+## Modules
+
+ncpeh-demo is made of a module for the contact point's domain and a module for each of its processes, as the
+[apps of the backend project](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) are. Each process
+is an image of its own, a native image but for the API.
+
+```
+domain/     ncpeh-domain: the summary requests, the national services, the assembly, transcoding and validation of
+            the summaries, a library without a main class
+api/        ncpeh-api: the FHIR API of the contact point, and the migration of its schema
+sources/    ncpeh-sources: stubs of the national services, the population register, the core health record and the
+            medication list, and of the national eID which professionals sign in with
+portal/     ncpeh-portal: the access logs of a citizen portal, kept from the disclosures published to Kafka
+treatment/  ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
+diagrams/   ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
+```
+
+The portal and the treatment app stand in for systems of their own: they don't depend on the domain, only on what the
+contact point publishes and answers.
+
+## A summary request
+
+A health professional in another country asks their own country's contact point for the summary of a Norwegian
+patient, which asks Norway's, this one, with `GET /Patient/$summary?identifier=…`. The request is an entity of the type
+`Patient summary request`, an inbox request deduplicated on its message id:
+
+![The states of a patient summary request](docs/images/com.github.thxmasj.ncpeh.PatientSummaryRequest.svg)
+
+1. **Summary requested.** The request is refused at once, as `Summary request refused`, if the country isn't one of
+   the EU and EEA states or the purpose of use isn't treatment. Otherwise the population register is asked who the
+   patient is.
+2. **Identifying.** A patient the register doesn't know is `Patient not identified` (404). A patient who has opted
+   out of sharing their summary across borders is refused (403). A register which doesn't answer in time fails the
+   request, `Identification failed` (503), as the contact point can't tell whom the summary is of. Otherwise the core
+   health record and the medication list are asked, both at once.
+3. **Collecting.** Each national service's reply is kept in the request's events, as `Source answered`, or, if it
+   failed or didn't answer in time, `Source unavailable`. Once both have settled, in whichever session comes last, the
+   summary is assembled from them, transcoded and validated:
+   - `Summary disclosed`: the summary is answered, and its disclosure published.
+   - `Partial summary disclosed`: as above, with the sections of a service that was unavailable saying so. A Warning,
+     as the doctor gets less than there is.
+   - `Summary invalid`: the assembled summary doesn't validate against the profiles, and is not disclosed (500).
+
+The request is answered when it reaches Disclosed, Refused or Failed. The replies of the national services are kept
+in the events of the request, which the summary is assembled from, and masked in the events of the outbox requests,
+which would only repeat them.
+
+The entity types of the API, and the events that lead from one to another:
+
+![The entity types of the API](docs/images/com.github.thxmasj.ncpeh.er.svg)
+
+### The summary
+
+The summary is a FHIR `Bundle` of type `document`, whose `Composition` has the sections the
+[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) requires: allergies and intolerances, problems,
+medications, procedures and medical devices, and alerts when the patient has any. A section without entries says why
+with an `emptyReason`: `nilknown` when nothing is recorded, `unavailable` when the national service didn't answer.
+Procedures and devices are always `unavailable`, as the demo has no source of them. Each section has an English
+narrative, which a professional's system can show as it is. The Patient is trimmed to what identifies them: identifier,
+name, gender, date of birth and country.
+
+The problems are coded in [ICPC-2](https://www.ehelse.no/kodeverk-og-terminologi/ICPC-2), which Norwegian general
+practitioners use, and transcoded to ICD-10, which the receiving countries know, as a second coding. A code the demo's
+table doesn't map keeps its ICPC-2 coding only. The medications are coded in ATC.
+
+Before it is disclosed, the summary is validated with the [HAPI FHIR](https://hapifhir.io) validator against the EU
+Patient Summary profiles, which are downloaded by the build from [packages.fhir.org](https://packages.fhir.org) with
+their checksums. Each resource declares its profile in `meta.profile`, as the slicing of the Bundle is open and would
+otherwise let a resource through unchecked. Loading the profiles takes a while, so it is done when the API starts.
+
+### Disclosures
+
+A disclosure is published to the topic `ncpeh.disclosures`, keyed by the patient's identifier, so that the
+disclosures of a patient are in order on one partition. It says who saw the summary, from which country and for what
+purpose, and which sections it had, with no health information. Its header `message-id`, which the outbox keeps when it
+sends a record again, lets the consumer deduplicate it.
+
+The citizen portal logs each disclosure in the access log of the patient, an entity created with the first one, and
+answers the log with `GET /patients/{identifier}/disclosures`. A patient whose summary has never been disclosed has no
+log, and the lookup is answered with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't
+exist.
+
+## Endpoints
+
+| Endpoint | What it does |
+|---|---|
+| `GET /Patient/$summary?identifier=urn:oid:2.16.578.1.12.4.1.4.1\|<11 digits>` | The summary of the patient with the national identity number, as a FHIR `Bundle` of type `document`, or an `OperationOutcome` with the reason it isn't given. |
+| `GET /metadata` | The FHIR `CapabilityStatement` of the API. |
+| `GET /health` | `OK` while the API runs. |
+
+A summary request has these headers:
+
+| Header | |
+|---|---|
+| `Authorization: DPoP <token>` and `DPoP: <proof>` | An access token with the scope `patient-summary` and the claim `country`, the country of the contact point asking, bound by [DPoP](https://www.rfc-editor.org/rfc/rfc9449) to its key. |
+| `X-Request-Id` | The message id the request is deduplicated on: a request sent again with it gets the same answer. |
+| `X-Professional-Id`, `X-Professional-Name`, `X-Professional-Role` | The health professional asking. Required. |
+| `X-Professional-Organisation` | Their organisation. Optional. |
+| `X-Purpose-Of-Use` | `TREAT` or `ETREAT` (emergency treatment). |
+
+The answers:
+
+| Status | When |
+|---|---|
+| 200 | The summary, whole or partial. |
+| 400 | A malformed identifier, or a professional header missing. |
+| 401, 403 | No valid DPoP-bound token, a token without the scope or a country, or a country or purpose the policy refuses, or a patient who opted out. |
+| 404 | The population register doesn't know the patient. |
+| 500 | The assembled summary isn't valid. |
+| 503 | The population register didn't answer. |
+
+## Security
+
+The contact points of other countries are clients of the
+[identity provider of the backend project](https://the-backend-project.github.io/backend/identity-provider/). Each
+authenticates with `private_key_jwt`, a client assertion signed with its own key, and gets an access token bound by
+DPoP to that key, with its country in the claim `country`. The API verifies the token against the identity provider's
+keys and the DPoP proof of each request, so a token that leaks can't be used without the key. The country the policy
+checks is the one in the token, not one the request says.
+
+The treatment app signs professionals in with OpenID Connect at the identity provider, which signs them in with a stub
+of the national eID of their country, in `sources`.
+
+## MyHealth@EU today
+
+The real MyHealth@EU works differently, and the demo simplifies it:
+
+- **CDA, not FHIR.** The contact points exchange Patient Summaries as HL7 CDA documents today, found with the IHE
+  profiles XCPD (patient discovery) and XCA (document query and retrieve) over SOAP. FHIR is what the European Health
+  Data Space moves towards, and the demo uses the EU Patient Summary profiles of FHIR R4 in its place.
+- **SAML assertions, not headers.** The professional, their role and organisation, and the purpose of use come in a
+  SAML HCP identity assertion and a treatment relationship confirmation (TRC) assertion, signed by the country of
+  treatment. The demo takes them from `X-Professional-*` and `X-Purpose-Of-Use` headers, which the token's country
+  vouches for no more than the request does.
+- **Patient identification.** The professional abroad identifies the patient with identity traits and a national
+  identifier the patient shows, and the patient consents at the point of care. The demo takes the identity number
+  alone.
+- **Transport.** The contact points talk over mutually authenticated TLS with certificates of the eHDSI PKI. The demo
+  uses DPoP-bound tokens of its own identity provider.
+
+## Building
+
+The libraries are released to GitHub Packages, which Maven reads with a token, as for the
+[backend project](https://the-backend-project.github.io/backend/getting-started/#getting-the-libraries-from-github-packages).
+ncpeh-demo reads from two repositories of it, `github` for the backend libraries and `github-transport-kafka` for the
+Kafka transport, so add a server with your token for each to `~/.m2/settings.xml`, as `bin/write-maven-settings.sh`
+does in CI.
+
+```shell
+bin/start-mssql.sh   # SQL Server on port 11433, for the tests
+bin/start-kafka.sh   # Kafka on port 19092, for the tests
+mvn verify
+```
+
+After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`.
+
+## Running
+
+`compose.yaml` runs the whole demo with Docker Compose: the API, the stubs, the citizen portal, the treatment app, the
+[identity provider](https://the-backend-project.github.io/backend/identity-provider/), built from the main branch of the
+backend repository, a Kafka broker and SQL Server. The images are built from the jars:
+
+```shell
+mvn package -DskipTests
+bin/generate-keys.sh
+docker compose up --build
+```
+
+| Port | Process |
+|---|---|
+| 8080 | The identity provider |
+| 8081 | The API of the contact point |
+| 8082 | The stubs of the national services, and of the eID of the country of treatment |
+| 8083 | The treatment app |
+| 8084 | The access log of the citizen portal |
+
+Sign in as a doctor at <http://localhost:8083>, with the eID stub, and look up a summary. Or ask for one as the contact
+point of Sweden, the client `ncp-se`, with `bin/NcpClient.java`, which gets a DPoP-bound token with a client assertion
+and asks the API, and see the disclosure in the access log of the portal. `bin/check-compose.sh`, which CI runs, does
+both. The patients of the stubs:
+
+| Identity number | Patient |
+|---|---|
+| 14835840264 | Ingrid Haugen: an allergy, problems, medications and an alert, the whole summary |
+| 02918511353 | Lars Berg: no known allergies |
+| 23867225269 | Opted out of sharing their summary across borders |
+| 09814933366 | The medication list fails, so the summary is partial |
+| 30889114491 | The core health record is too slow, so the summary is partial |
+| 05856627766 | The core health record has a problem without a code, so the summary is invalid |
+
+The processes that have a port share the network of the service `sources`, so the browser and the processes find each
+other at the same addresses, as the issuer of the tokens and the URL of a DPoP proof must be the same for both.
+`ncp-se` authenticates with `private_key_jwt`, so it is registered through `POST /clients` by the job
+`register-clients`, as imported clients authenticate with secrets only. The passwords and secrets in `compose.yaml` are
+for local use only. The keys, the identity provider's signing key and the key of `ncp-se`, are generated into `compose/`
+by `bin/generate-keys.sh`, and not committed.
+
+The stubs, the portal and the treatment app are native images, built with GraalVM. The API runs on the JVM, as the HAPI
+FHIR validator needs reachability metadata that it doesn't ship.
+
+## Gaps
+
+- **Not MyHealth@EU.** See [MyHealth@EU today](#myhealtheu-today).
+- **The national services are stubs**, with a handful of made-up patients, and the professionals' eID is a stub too.
+- **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
+  terminology server.
+- **The API is not a native image**, as HAPI FHIR would need reachability metadata for its model classes, messages
+  and the FHIR packages.
+- **Validation is slow to start**: loading the profiles takes tens of seconds, which matters where the API is started
+  on demand, as in Azure Functions.
+- **Procedures and medical devices** are always unavailable, as there is no source of them.
+- **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
+  for.
+- **Not deployed to Azure yet**: the API, the portal and the treatment app as Azure Functions, and Event Hubs in place of
+  Kafka, are to come.
+
+## Sammendrag på norsk
+
+ncpeh-demo er en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge. Det deler pasientsammendrag for
+norske pasienter med helsepersonell i andre land i MyHealth@EU, som FHIR-dokumenter etter de europeiske profilene for
+pasientsammendrag (European Patient Summary). Det er ikke Norges kontaktpunkt: de nasjonale tjenestene det spør, som
+folkeregisteret, kjernejournalen og legemiddellisten, er stubber med oppdiktede pasienter.
+
+Hver forespørsel om et sammendrag er en entitet med en hendelseslogg som er revisjonssporet: hvem som spurte etter
+hvilken pasient, fra hvilket land og med hvilket formål, hvilke tjenester som svarte, og hva som ble utlevert, eller
+hvorfor ikke. Personopplysninger er maskert der loggen ikke trenger dem. De nasjonale tjenestene spørres med korte
+tidsavbrudd, siden legen i utlandet venter: svarer en tjeneste ikke, sier sammendragets seksjoner at opplysningene ikke
+er tilgjengelige. Problemene er kodet i ICPC-2 og omkodet til ICD-10, og sammendraget valideres mot profilene før det
+utleveres.
+
+Hver utlevering publiseres til Kafka, og en innbyggerportal fører den i pasientens innsynslogg, slik at pasienten kan se
+hvem som har sett sammendraget. Kontaktpunktene i andre land autentiseres med `private_key_jwt` og får tilgangstokener
+bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for helsepersonell i utlandet logger dem inn med
+OpenID Connect og slår opp sammendrag gjennom API-et.
