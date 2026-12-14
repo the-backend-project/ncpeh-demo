@@ -1,0 +1,7 @@
+target
+.idea
+.mvn/checksums/*.bak
+.claude/settings.local.json
+# The keys of the demo, made by bin/generate-keys.sh
+compose/*.env
+compose/ncp-se.jwks.json
