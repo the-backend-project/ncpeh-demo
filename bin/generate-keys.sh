@@ -8,7 +8,11 @@ set -e
 cd "$(dirname "$0")/.."
 
 if [ ! -f compose/idp-signing-keys.env ]; then
-  docker image inspect ncpeh-identity-provider > /dev/null 2>&1 || docker compose build identity-provider
+  # Built as in compose.yaml (identity-provider-migrate), but without Compose, which doesn't load compose.yaml while the
+  # env files it names are missing
+  docker image inspect ncpeh-identity-provider > /dev/null 2>&1 \
+    || docker build -t ncpeh-identity-provider -f modules/apps/identity-provider/api/Dockerfile \
+         --build-arg NATIVE_IMAGE_OPTS="${NATIVE_IMAGE_OPTS:-}" https://github.com/the-backend-project/backend.git#main
   key=$(docker run --rm ncpeh-identity-provider generate-key)
   printf '# The signing keys of the identity provider, made by bin/generate-keys.sh. For local use only.\nSIGNING_KEYS=%s\n' \
     "$key" > compose/idp-signing-keys.env
