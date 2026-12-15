@@ -24,8 +24,8 @@ import java.util.UUID;
 /// A client of the contact point as the contact point of another country would be, for trying the demo out and for
 /// bin/check-compose.sh. Run with the libraries of the API, which have Nimbus JOSE + JWT:
 ///
-///   java -cp 'api/target/lib/*' bin/NcpClient.java generate-key
-///   java -cp 'api/target/lib/*' bin/NcpClient.java summary <issuer> <api> <client id> <private JWK> <identity number>
+///   java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java generate-key
+///   java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java summary <issuer> <api> <client id> <private JWK> <identity number>
 ///
 /// `generate-key` prints a new private EC key of P-256 as a JWK, and its public JWK set on the next line. `summary` gets
 /// an access token with a client assertion signed by the key (`private_key_jwt`), bound by DPoP to a key of its own, and

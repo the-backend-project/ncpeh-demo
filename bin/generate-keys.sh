@@ -20,7 +20,7 @@ if [ ! -f compose/idp-signing-keys.env ]; then
 fi
 
 if [ ! -f compose/ncp-se.env ] || [ ! -f compose/ncp-se.jwks.json ]; then
-  keys=$(java -cp 'api/target/lib/*' bin/NcpClient.java generate-key)
+  keys=$(java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java generate-key)
   printf '# The private key of ncp-se, made by bin/generate-keys.sh. For local use only.\nNCP_CLIENT_KEY=%s\n' \
     "$(echo "$keys" | sed -n 1p)" > compose/ncp-se.env
   echo "$keys" | sed -n 2p > compose/ncp-se.jwks.json

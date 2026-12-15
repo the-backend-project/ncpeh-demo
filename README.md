@@ -27,19 +27,25 @@ with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/)
 
 ## Modules
 
-ncpeh-demo is made of a module for the contact point's domain and a module for each of its processes, as the
-[apps of the backend project](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) are. Each process
-is an image of its own, a native image but for the API.
+ncpeh-demo is laid out as the [backend project](https://the-backend-project.github.io/backend/modules/) is: the
+modules are in `modules/`, the contact point and the systems it talks to in `modules/apps`, and what the build runs
+besides them in `modules/tools`. The contact point is made of a module for its domain and a module for its process, as
+the [apps of the backend project](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) are. Each
+process is an image of its own, a native image but for the API, built by the `Dockerfile` in its module.
 
 ```
-domain/     ncpeh-domain: the summary requests, the national services, the assembly, transcoding and validation of
-            the summaries, a library without a main class
-api/        ncpeh-api: the FHIR API of the contact point, and the migration of its schema
-sources/    ncpeh-sources: stubs of the national services, the population register, the core health record and the
-            medication list, and of the national eID which professionals sign in with
-portal/     ncpeh-portal: the access logs of a citizen portal, kept from the disclosures published to Kafka
-treatment/  ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
-diagrams/   ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
+modules/apps/
+  ncpeh/        the contact point
+    domain/     ncpeh-domain: the summary requests, the national services, the assembly, transcoding and validation
+                of the summaries, a library without a main class
+    api/        ncpeh-api: the FHIR API of the contact point, and the migration of its schema
+    database/   the SQL that sets up the local database, which compose.yaml runs
+  sources/      ncpeh-sources: stubs of the national services, the population register, the core health record and
+                the medication list, and of the national eID which professionals sign in with
+  portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures published to Kafka
+  treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
+modules/tools/
+  diagrams/     ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
 ```
 
 The portal and the treatment app stand in for systems of their own: they don't depend on the domain, only on what the
@@ -223,7 +229,8 @@ for local use only. The keys, the identity provider's signing key and the key of
 by `bin/generate-keys.sh`, and not committed.
 
 The stubs, the portal and the treatment app are native images, built with GraalVM. The API runs on the JVM, as the HAPI
-FHIR validator needs reachability metadata that it doesn't ship.
+FHIR validator needs reachability metadata that it doesn't ship. To build one image without Compose, give `docker build`
+its `Dockerfile`, from the repository root: `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
 
 ## Gaps
 

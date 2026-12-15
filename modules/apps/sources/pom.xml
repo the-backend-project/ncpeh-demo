@@ -5,34 +5,23 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>com.github.thxmasj.ncpeh</groupId>
-    <artifactId>ncpeh-parent</artifactId>
+    <artifactId>ncpeh-apps</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <!-- Draws the diagrams of the README into docs/images, from the entity types of the API. Not a process: it is run by
-       bin/draw-diagrams.sh. -->
-  <artifactId>ncpeh-diagrams</artifactId>
-
-  <dependencies>
-    <dependency>
-      <groupId>com.github.thxmasj.ncpeh</groupId>
-      <artifactId>ncpeh-api</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.github.thxmasj.backend</groupId>
-      <artifactId>diagram</artifactId>
-    </dependency>
-  </dependencies>
+  <!-- Stubs of the national services the contact point collects the summaries from, and of the eID the doctors of the
+       country of treatment sign in with. Not part of the contact point: they stand in for systems it doesn't own. -->
+  <artifactId>ncpeh-sources</artifactId>
 
   <build>
-    <finalName>ncpeh-diagrams</finalName>
+    <finalName>ncpeh-sources</finalName>
     <plugins>
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>
         <configuration>
           <archive>
             <manifest>
-              <mainClass>com.github.thxmasj.ncpeh.diagrams.MainKt</mainClass>
+              <mainClass>com.github.thxmasj.ncpeh.sources.Sources</mainClass>
               <addClasspath>true</addClasspath>
               <classpathPrefix>lib/</classpathPrefix>
             </manifest>
@@ -44,5 +33,13 @@
       </plugin>
     </plugins>
   </build>
+
+  <dependencies>
+    <dependency>
+      <!-- Signs the ID tokens of the eID, and writes and reads JSON -->
+      <groupId>com.nimbusds</groupId>
+      <artifactId>nimbus-jose-jwt</artifactId>
+    </dependency>
+  </dependencies>
 
 </project>
