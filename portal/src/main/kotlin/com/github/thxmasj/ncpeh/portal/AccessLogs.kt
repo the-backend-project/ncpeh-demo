@@ -1,0 +1,128 @@
+package com.github.thxmasj.ncpeh.portal
+
+import com.github.thxmasj.backend.core.DataType
+import com.github.thxmasj.backend.core.EntitySelector.CreationMode.CreateIfNotExists
+import com.github.thxmasj.backend.core.EntitySelector.entityId
+import com.github.thxmasj.backend.core.EntitySelector.entityIdFromSession
+import com.github.thxmasj.backend.core.EntityType
+import com.github.thxmasj.backend.core.EntityType.Begin
+import com.github.thxmasj.backend.core.EventType
+import com.github.thxmasj.backend.core.IdEntityType
+import com.github.thxmasj.backend.core.State
+import com.github.thxmasj.backend.core.TransitionModel
+import com.github.thxmasj.backend.core.TransitionModelBuilder.WithEvent.onEvent
+import com.github.thxmasj.backend.core.Tuples.tuple
+import com.github.thxmasj.backend.http.inbox.HttpInbox
+import com.github.thxmasj.backend.http.inbox.ResponseEventType
+import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInbox
+import java.util.UUID
+
+/// A health professional who saw a summary, as the disclosure names them
+@JvmRecord
+internal data class Professional(val id: String, val name: String, val role: String, val organisation: String?)
+
+/// A disclosure of the summary of a patient, as the contact point publishes it, with who saw it, from which country,
+/// and for what purpose. It has no health information.
+@JvmRecord
+internal data class Disclosure(
+  val request: UUID,
+  val patient: String,
+  val disclosedAt: String,
+  val country: String,
+  val client: String,
+  val professional: Professional,
+  val purpose: String,
+  val sections: List<String>,
+  val partial: Boolean,
+)
+
+/// What a lookup of an access log answers with: the disclosures of the patient's summary, the first first
+@JvmRecord
+internal data class Report(val patient: String, val disclosures: List<Disclosure>)
+
+/// The access logs, an entity type, `Access log`, with an entity for each patient whose summary has been disclosed,
+/// with the disclosures of it, which a citizen portal would show the patient.
+///
+/// ```
+/// Begin --Disclosure logged--> Open --Disclosure logged--> Open
+/// ```
+///
+/// A log is found by the patient's identifier, which it claims as an id when it is created. The disclosures of a
+/// patient are on the same partition, as the contact point publishes them with the patient as their key, and are
+/// logged in order. Should two logs of a patient be created at once all the same, e.g. while the partitions are
+/// assigned anew, the second fails to claim the identifier, and its disclosure is consumed again, and logged in the
+/// first.
+internal object AccessLogs {
+
+  private object States {
+    val Open: State = State.of("Open")
+  }
+
+  val PatientIdentifierClaimed: EventType<String, String> = EventType.of(
+    "Patient identifier claimed",
+    UUID.fromString("8429c441-5f89-455c-8166-9dfa6d471e02"),
+    DataType.string(),
+  )
+
+  /// The patients' identifiers of the access logs, which share their entity ids
+  val PatientIds: IdEntityType = IdEntityType.of(
+    "Access log patient",
+    UUID.fromString("b0d04b33-1c63-4c3c-bf68-7bfc0b632e58"),
+    PatientIdentifierClaimed,
+  )
+
+  val DisclosureLogged: EventType<Disclosure, Disclosure> = EventType.of(
+    "Disclosure logged",
+    UUID.fromString("3fac3d2a-0054-4d1d-b8bc-c4f59972269e"),
+    DataType.json(Disclosure::class.java),
+  )
+
+  /// A lookup of a log, which is not stored, as it changes nothing
+  val AccessLogLookedUp: EventType.NotStored<String, String> = EventType.notStored(
+    "Access log looked up",
+    UUID.fromString("d227ca34-be4c-4dbc-b2e6-9306a284a476"),
+    DataType.string(),
+  )
+
+  @JvmField
+  val AccessLogReported = ResponseEventType(
+    "Access log reported",
+    UUID.fromString("5f4d6402-a3b2-4d54-8edd-7b6e04081bf6"),
+    DataType.json(Report::class.java),
+  )
+
+  val entityType: EntityType = EntityType.of("Access log", UUID.fromString("54ea5a34-6a17-46e7-b085-c167075ea408")) {
+    mapOf<State, List<TransitionModel<*, *>>>(
+      Begin to listOf(created()),
+      States.Open to listOf(logged(), lookedUp()),
+    )
+  }
+
+  /// The first disclosure of a patient, which creates their log and claims their identifier for it
+  private fun created(): TransitionModel<Disclosure, Disclosure> =
+    onEvent(DisclosureLogged).to(States.Open)
+      .assemble { c -> tuple(c.input(), c.entityId(), c.eventReference()) }
+      .trigger(PatientIdentifierClaimed).with { d -> d.t1().patient }
+      .on(PatientIds).identifiedBy { d -> entityId(d.t2(), CreateIfNotExists) }
+      // Fails the transition, so that nothing is stored and the record is consumed again, rather than a second log
+      // of the patient being created
+      .map { d -> if (d.t2().isIdExists) throw IllegalStateException("The access log of the patient was created at the same time") else d.t1() }
+      .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t3()) }
+      .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
+      .output { d -> d.t1().t1() }
+
+  private fun logged(): TransitionModel<Disclosure, Disclosure> =
+    onEvent(DisclosureLogged).toSelf()
+      .assemble { c -> tuple(c.input(), c.eventReference()) }
+      .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t2()) }
+      .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
+      .output { d -> d.t1().t1() }
+
+  /// The disclosures of the log
+  private fun lookedUp(): TransitionModel<String, String> =
+    onEvent(AccessLogLookedUp).toSelf()
+      .assemble { c -> Report(c.input(), c.log().all(DisclosureLogged)) }
+      .trigger(AccessLogReported).with { it }
+      .on(HttpInbox.Request).identifiedBy(entityIdFromSession())
+      .output { d -> d.t1().patient }
+}
