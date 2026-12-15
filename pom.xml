@@ -19,12 +19,7 @@
   <packaging>pom</packaging>
 
   <modules>
-    <module>domain</module>
-    <module>api</module>
-    <module>sources</module>
-    <module>portal</module>
-    <module>treatment</module>
-    <module>diagrams</module>
+    <module>modules</module>
   </modules>
 
   <properties>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.github.thxmasj.ncpeh</groupId>
+    <artifactId>ncpeh-modules</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- What the build runs that isn't a process of the demo, such as the drawing of the diagrams -->
+  <artifactId>ncpeh-tools</artifactId>
+  <packaging>pom</packaging>
+
+  <modules>
+    <module>diagrams</module>
+  </modules>
+
+</project>

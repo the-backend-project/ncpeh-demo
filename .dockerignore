@@ -1,10 +1,10 @@
 # The images are built from the jars that `mvn package` builds, and nothing else
 *
-!api/target/ncpeh-api.jar
-!api/target/lib
-!sources/target/ncpeh-sources.jar
-!sources/target/lib
-!portal/target/ncpeh-portal.jar
-!portal/target/lib
-!treatment/target/ncpeh-treatment.jar
-!treatment/target/lib
+!modules/apps/ncpeh/api/target/ncpeh-api.jar
+!modules/apps/ncpeh/api/target/lib
+!modules/apps/sources/target/ncpeh-sources.jar
+!modules/apps/sources/target/lib
+!modules/apps/portal/target/ncpeh-portal.jar
+!modules/apps/portal/target/lib
+!modules/apps/treatment/target/ncpeh-treatment.jar
+!modules/apps/treatment/target/lib

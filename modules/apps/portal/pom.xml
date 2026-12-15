@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>com.github.thxmasj.ncpeh</groupId>
-    <artifactId>ncpeh-parent</artifactId>
+    <artifactId>ncpeh-apps</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 

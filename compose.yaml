@@ -59,7 +59,7 @@ services:
     image: mcr.microsoft.com/mssql/azure-sql-db-server:latest@sha256:a3591ad6a6b0e47e768de141cd211c0bef2bf0b739cec0ff21b777894d6b411a
     depends_on: [database]
     volumes:
-      - ./database:/database:ro
+      - ./modules/apps/ncpeh/database:/database:ro
     # SQL Server refuses a password that contains the name of its login
     environment:
       SQLCMDPASSWORD: A_Str0ng_Required_Password
@@ -99,9 +99,7 @@ services:
   sources:
     build:
       <<: *build
-      args:
-        <<: *build-args
-        MODULE: sources
+      dockerfile: modules/apps/sources/Dockerfile
     image: ncpeh-sources
     ports:
       - "8080:8080"
@@ -183,11 +181,7 @@ services:
   migrate:
     build:
       <<: *build
-      args:
-        <<: *build-args
-        MODULE: api
-      # On the JVM, see the Dockerfile
-      target: jvm
+      dockerfile: modules/apps/ncpeh/api/Dockerfile
     image: ncpeh-api
     command: migrate
     depends_on:
@@ -224,9 +218,7 @@ services:
   portal-migrate:
     build:
       <<: *build
-      args:
-        <<: *build-args
-        MODULE: portal
+      dockerfile: modules/apps/portal/Dockerfile
     image: ncpeh-portal
     command: migrate
     depends_on:
@@ -259,9 +251,7 @@ services:
   treatment-migrate:
     build:
       <<: *build
-      args:
-        <<: *build-args
-        MODULE: treatment
+      dockerfile: modules/apps/treatment/Dockerfile
     image: ncpeh-treatment
     command: migrate
     depends_on:

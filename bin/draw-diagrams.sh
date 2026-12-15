@@ -4,4 +4,4 @@
 set -e
 cd "$(dirname "$0")/.."
 mvn -B -q package -am -pl :ncpeh-diagrams -DskipTests "$@"
-java -jar diagrams/target/ncpeh-diagrams.jar
+java -jar modules/tools/diagrams/target/ncpeh-diagrams.jar

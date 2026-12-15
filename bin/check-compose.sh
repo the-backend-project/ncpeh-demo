@@ -24,7 +24,7 @@ done
 
 echo "Asking for the summary of $patient as ncp-se"
 key=$(sed -n 's/^NCP_CLIENT_KEY=//p' compose/ncp-se.env)
-java -cp 'api/target/lib/*' bin/NcpClient.java summary http://localhost:8080 http://localhost:8081 ncp-se "$key" "$patient" \
+java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java summary http://localhost:8080 http://localhost:8081 ncp-se "$key" "$patient" \
   > /tmp/ncpeh-summary.txt 2> /dev/null
 status=$(head -1 /tmp/ncpeh-summary.txt)
 if [ "$status" != 200 ]; then
