@@ -18,6 +18,7 @@ import com.github.thxmasj.backend.http.inbox.HttpInbox
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest
 import com.github.thxmasj.backend.http.inbox.HttpServer
 import com.github.thxmasj.backend.http.inbox.NettyHttpServer
+import com.github.thxmasj.backend.transport.kafka.functions.KafkaTriggerFilter
 import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInbox
 import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInboxConsumer
 import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInboxRequest
@@ -41,7 +42,9 @@ import reactor.core.publisher.Mono
 ///
 /// Usage:
 ///
-/// - `ncpeh-portal` consumes the disclosures and serves the lookups on `$PORT` until terminated.
+/// - `ncpeh-portal` consumes the disclosures and serves the lookups on `$PORT` until terminated. On Azure Functions,
+///   where the app scales to zero and a consumer would stop with it, the Functions host consumes the disclosures with
+///   the Kafka trigger of the function named in `DISCLOSURES_FUNCTION`, and posts them to the portal instead.
 /// - `ncpeh-portal migrate` creates the database schema and exits.
 object Portal {
 
@@ -51,7 +54,9 @@ object Portal {
 
   /// The configuration, read from environment variables
   ///
-  /// @param kafka the properties of the Kafka consumer, e.g. `bootstrap.servers`, of `KAFKA_*` variables
+  /// @param kafka    the properties of the Kafka consumer, e.g. `bootstrap.servers`, of `KAFKA_*` variables
+  /// @param function the function whose Kafka trigger delivers the disclosures, of `DISCLOSURES_FUNCTION`, or null to
+  ///                 consume them with a consumer of the portal's own
   internal data class Config(
     val port: Int,
     val database: DatabaseClient.Config,
@@ -61,6 +66,7 @@ object Portal {
     val keys: URI?,
     val kafka: Map<String, String>,
     val topic: String,
+    val function: String?,
   ) {
     companion object {
       fun fromEnvironment(env: Map<String, String>): Config {
@@ -76,6 +82,7 @@ object Portal {
             env.filterKeys { it.startsWith("KAFKA_") && it != "KAFKA_TOPIC" }
               .mapKeys { it.key.removePrefix("KAFKA_").lowercase().replace('_', '.') },
           topic = env.getOrDefault("KAFKA_TOPIC", "ncpeh.disclosures"),
+          function = env["DISCLOSURES_FUNCTION"]?.takeIf { it.isNotBlank() },
         )
       }
     }
@@ -103,12 +110,12 @@ object Portal {
     }
   }
 
-  /// The portal running: its server, the consumer of the disclosures and the state machine, which are closed in this
-  /// order
-  internal class Running(val server: HttpServer.Listening, val consumer: KafkaInboxConsumer.Running, val stateMachine: StateMachine) {
+  /// The portal running: its server, the consumer of the disclosures, if it has one of its own, and the state machine,
+  /// which are closed in this order
+  internal class Running(val server: HttpServer.Listening, val consumer: KafkaInboxConsumer.Running?, val stateMachine: StateMachine) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
-      runCatching { consumer.close() }.onFailure { System.err.println("Failed to stop consuming: $it") }
+      runCatching { consumer?.close() }.onFailure { System.err.println("Failed to stop consuming: $it") }
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
     }
   }
@@ -121,7 +128,7 @@ object Portal {
   }
 
   internal fun start(config: Config): Running {
-    if (config.kafka["bootstrap.servers"] == null)
+    if (config.function == null && config.kafka["bootstrap.servers"] == null)
       throw IllegalArgumentException("Environment variable KAFKA_BOOTSTRAP_SERVERS is required")
     val issuer = config.issuer ?: throw IllegalArgumentException("Environment variable TOKEN_ISSUER is required")
     val verifier = AccessTokenVerifier.fetchingKeys(config.keys!!, issuer, null, Clock.systemUTC())
@@ -137,8 +144,11 @@ object Portal {
       Clock.systemUTC(),
       JsonLinesListener(),
     )
-    val consumer = KafkaInboxConsumer(stateMachine, kafkaInbox, config.kafka).start()
+    // Either a consumer of the portal's own, or the Functions host posting the disclosures, which comes without
+    // credentials, so its filter comes first
+    val consumer = if (config.function == null) KafkaInboxConsumer(stateMachine, kafkaInbox, config.kafka).start() else null
     val server = NettyHttpServer(stateMachine, httpInbox)
+      .let { s -> config.function?.let { s.filter(KafkaTriggerFilter.of(stateMachine, kafkaInbox).function(it)) } ?: s }
       .filter { request, next ->
         if (request.method() == Method.GET && request.uri().path == "/health")
           Mono.just(HttpResponse(200, "OK", Headers.of("Content-Type", "text/plain"), "OK".toByteArray(UTF_8)))

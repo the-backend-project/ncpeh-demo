@@ -24,7 +24,7 @@
 
   <properties>
     <backend.version>0.5.0</backend.version>
-    <transport-kafka.version>0.1.0</transport-kafka.version>
+    <transport-kafka.version>0.2.0</transport-kafka.version>
     <kotlin.version>2.5.0</kotlin.version>
     <hapi-fhir.version>9.0.1</hapi-fhir.version>
     <!-- The GraalVM of the Dockerfiles, whose SDK the Feature of the domain is built against -->
@@ -108,6 +108,11 @@
       <dependency>
         <groupId>com.github.thxmasj.backend</groupId>
         <artifactId>kafka-outbox</artifactId>
+        <version>${transport-kafka.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>kafka-functions</artifactId>
         <version>${transport-kafka.version}</version>
       </dependency>
       <dependency>
