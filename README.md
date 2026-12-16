@@ -31,7 +31,7 @@ ncpeh-demo is laid out as the [backend project](https://the-backend-project.gith
 modules are in `modules/`, the contact point and the systems it talks to in `modules/apps`, and what the build runs
 besides them in `modules/tools`. The contact point is made of a module for its domain and a module for its process, as
 the [apps of the backend project](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) are. Each
-process is an image of its own, a native image but for the API, built by the `Dockerfile` in its module.
+process is an image of its own, a native image built by the `Dockerfile` in its module.
 
 ```
 modules/apps/
@@ -187,6 +187,13 @@ mvn verify
 
 After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`.
 
+HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
+carries it. `FhirModelFeature` registers the FHIR R4 and R5 model for reflection when the image is built, all of it,
+not only what the tests reach. The rest that HAPI FHIR needs, a few of its classes, Caffeine's and the resources it
+reads, such as the FHIR packages and its messages, is in `META-INF/native-image/ca.uhn.hapi.fhir`. After upgrading HAPI
+FHIR or changing the FHIR packages, build the API's image and run it with `bin/check-compose.sh`: if it fails with a
+class, method or resource missing from the image, add it there.
+
 ## Running
 
 `compose.yaml` runs the whole demo with Docker Compose: the API, the stubs, the citizen portal, the treatment app, the
@@ -228,9 +235,10 @@ other at the same addresses, as the issuer of the tokens and the URL of a DPoP p
 for local use only. The keys, the identity provider's signing key and the key of `ncp-se`, are generated into `compose/`
 by `bin/generate-keys.sh`, and not committed.
 
-The stubs, the portal and the treatment app are native images, built with GraalVM. The API runs on the JVM, as the HAPI
-FHIR validator needs reachability metadata that it doesn't ship. To build one image without Compose, give `docker build`
-its `Dockerfile`, from the repository root: `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
+The processes are native images, built with GraalVM. The API takes longest to build, minutes and around 12 GB of
+memory, as its executable carries the FHIR model and packages of the validator. To build one image without Compose,
+give `docker build` its `Dockerfile`, from the repository root:
+`docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
 
 ## Gaps
 
@@ -238,10 +246,9 @@ its `Dockerfile`, from the repository root: `docker build -f modules/apps/portal
 - **The national services are stubs**, with a handful of made-up patients, and the professionals' eID is a stub too.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
-- **The API is not a native image**, as HAPI FHIR would need reachability metadata for its model classes, messages
-  and the FHIR packages.
-- **Validation is slow to start**: loading the profiles takes tens of seconds, which matters where the API is started
-  on demand, as in Azure Functions.
+- **Validation is slow to start**: the validator loads the profiles when the API starts, which takes around 10 s on
+  the JVM and longer, 15 to 20 s, in the native image, whose garbage collector copes less well with the gigabytes that
+  parsing the FHIR packages allocates. This matters where the API is started on demand, as in Azure Functions.
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
