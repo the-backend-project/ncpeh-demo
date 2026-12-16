@@ -1,21 +1,42 @@
-# Packages the API of the contact point in an image that runs it on the JVM, from the jars that Maven built. Build the
-# jars first, as Maven gets the backend libraries from GitHub Packages with your token (see the README), then the image
-# from the repository root:
+# Builds the API of the contact point as a native executable from the jars that Maven built, and packages it in an
+# image from scratch. Build the jars first, as Maven gets the backend libraries from GitHub Packages with your token
+# (see the README), then the image from the repository root:
 #
 #   mvn package -DskipTests
 #   docker build -f modules/apps/ncpeh/api/Dockerfile -t ncpeh-api .
 #
 # compose.yaml builds it with the images of the other processes.
 #
-# The API runs on the JVM, not as a native executable as the other processes, as HAPI FHIR, which validates the
-# summaries, fails in a native executable without reachability metadata for its model classes, messages and the FHIR
-# packages it loads from the classpath, which it doesn't ship.
+# HAPI FHIR, which validates the summaries, ships no reachability metadata. The domain module carries it, recorded with
+# bin/record-native-metadata.sh. The FHIR model and packages make the build slower and the executable larger than the
+# other processes'.
 
-# Eclipse Temurin 25 JRE (multi-arch index digest).
-FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
-COPY modules/apps/ncpeh/api/target/ncpeh-api.jar /app/ncpeh-api.jar
-COPY modules/apps/ncpeh/api/target/lib /app/lib
+# GraalVM Community 25 (multi-arch index digest), the Java version the backend libraries target.
+FROM ghcr.io/graalvm/native-image-community:25i5-25.0.5.0.3-ol10@sha256:2800b5bd11cbb9bf11c92591d05ea37d9a735522bdc0e86827302d998843ad79 AS build
+
+WORKDIR /src
+COPY modules/apps/ncpeh/api/target/ncpeh-api.jar modules/apps/ncpeh/api/target/
+COPY modules/apps/ncpeh/api/target/lib modules/apps/ncpeh/api/target/lib
+
+# NATIVE_IMAGE_OPTS passes extra options to native-image. CI sets it to -Ob (quick build mode), which builds faster
+# but optimizes less, as it only checks that the images run.
+ARG NATIVE_IMAGE_OPTS=
+
+# --static-nolibc links everything but glibc statically, which works on both amd64 and arm64 (fully static musl
+# builds are only available for amd64). glibc and the dynamic loader are therefore copied into the image below.
+# Native executables run their shutdown hooks on SIGTERM, also when running as PID 1.
+RUN mkdir -p /rootfs \
+ && native-image \
+      ${NATIVE_IMAGE_OPTS} \
+      --static-nolibc \
+      -march=compatibility \
+      -o /rootfs/ncpeh-api \
+      -jar modules/apps/ncpeh/api/target/ncpeh-api.jar \
+ && ldd /rootfs/ncpeh-api | grep -o '/[^ ]*' | xargs -I{} cp --parents -L {} /rootfs \
+ && mkdir -m 1777 /rootfs/tmp
+
+FROM scratch
+COPY --from=build /rootfs /
 USER 65532:65532
 EXPOSE 8080
-# Netty loads its native transports, which Java 25 warns of unless allowed
-ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/ncpeh-api.jar"]
+ENTRYPOINT ["/ncpeh-api"]
