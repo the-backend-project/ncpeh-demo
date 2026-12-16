@@ -49,6 +49,11 @@
       <artifactId>hapi-fhir-caching-caffeine</artifactId>
     </dependency>
     <dependency>
+      <!-- The Feature that registers the FHIR model for reflection in a native image. native-image provides it. -->
+      <groupId>org.graalvm.sdk</groupId>
+      <artifactId>nativeimage</artifactId>
+    </dependency>
+    <dependency>
       <!-- The stubs of the national services, whose answers the tests assemble summaries of -->
       <groupId>com.github.thxmasj.ncpeh</groupId>
       <artifactId>ncpeh-sources</artifactId>

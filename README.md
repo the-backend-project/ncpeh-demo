@@ -188,9 +188,11 @@ mvn verify
 After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`.
 
 HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
-carries it, in `META-INF/native-image/ca.uhn.hapi.fhir`. After upgrading HAPI FHIR or changing the FHIR packages,
-record it again with `bin/record-native-metadata.sh`, which runs `NcpehTest` with the tracing agent of a GraalVM 25 in
-`GRAALVM_HOME`, against the test database and broker, and keeps what HAPI FHIR reaches.
+carries it. `FhirModelFeature` registers the FHIR R4 and R5 model for reflection when the image is built, all of it,
+not only what the tests reach. The rest that HAPI FHIR needs, a few of its classes, Caffeine's and the resources it
+reads, such as the FHIR packages and its messages, is in `META-INF/native-image/ca.uhn.hapi.fhir`. After upgrading HAPI
+FHIR or changing the FHIR packages, build the API's image and run it with `bin/check-compose.sh`: if it fails with a
+class, method or resource missing from the image, add it there.
 
 ## Running
 
