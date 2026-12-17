@@ -314,17 +314,18 @@ identity provider at the eID stub, and of the clients `treatment` and `citizen-p
 imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets encrypted, and only
 those missing are made when it is run again.
 
-To deploy the images of a release (see [Releasing](#releasing)) instead of building them, pull them and set them in the
-stack's configuration, in place of `bin/build-azure-images.sh`, as the deployment reads the images from the local
-Docker engine. The identity provider's image is still built by `bin/build-azure-images.sh`, or pulled from a release of
-the backend project that publishes it.
+To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
+configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
+a tag can be pushed again. The deployment pulls an image for `linux/amd64` if it isn't in the local Docker engine, also
+on an arm64 machine. The identity provider's image is still built by `bin/build-azure-images.sh`, or taken from a
+release of the backend project that publishes it, `ghcr.io/the-backend-project/identity-provider-api`.
 
 ```shell
-docker pull ghcr.io/the-backend-project/ncpeh-api:0.1.0
-pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api:0.1.0
+pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
 ```
 
-and likewise `sourcesImage`, `portalImage` and `treatmentImage`.
+and likewise `sourcesImage`, `portalImage`, `treatmentImage` and `identityProviderImage`. Setting an image of another
+digest and running `pulumi up` again redeploys that app, and migrates its database if it has one.
 
 Then sign in as a doctor at the treatment app, `pulumi --cwd modules/tools/deploy --stack demo stack output
 treatmentUrl`, or ask for a summary as `ncp-se`:
@@ -340,7 +341,7 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
 
 | Key | Default | Description |
 |---|---|---|
-| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`, in the local Docker engine: built, or pulled from a release |
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
 | `databaseAutoPauseDelay` | `60` | Minutes without connections before a database pauses, at least 15, or `-1` to never pause |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |

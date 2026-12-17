@@ -6,7 +6,8 @@ import com.pulumi.core.TypeShape
 
 /// The settings of the stack configuration, described in `Pulumi.yaml`
 ///
-/// @param images                  the local images of the apps, built for `linux/amd64`
+/// @param images                  the images of the apps, for `linux/amd64`: local, or in a registry, which the deployment
+///                                pulls them from
 /// @param ncpJwks                 the public JWK set of ncp-se, the contact point of Sweden
 /// @param treatmentClientSecretHash the BCrypt hash of the secret of the client the treatment app signs doctors in as,
 ///                                which the identity provider imports
