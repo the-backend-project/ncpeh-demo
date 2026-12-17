@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 
 /// Runs the portal as on Azure Functions, against the test database, where the Functions host consumes the disclosures
-/// with the Kafka trigger of the function `disclosures`, and posts them to the portal in invocations, written here as the
-/// host writes them for a trigger with `"dataType": "string"`. No broker is needed.
+/// with the Kafka trigger of the function `disclosures`, and posts them to the portal in invocations, written here as
+/// the host writes them for a trigger with `"dataType": "string"`. No broker is needed.
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PortalFunctionsTest {
 

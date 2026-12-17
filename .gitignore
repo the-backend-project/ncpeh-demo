@@ -5,3 +5,5 @@ target
 # The keys of the demo, made by bin/generate-keys.sh
 compose/*.env
 compose/ncp-se.jwks.json
+# The configuration of each stack of the deployment to Azure, made by bin/configure-azure.sh
+modules/tools/deploy/Pulumi.*.yaml

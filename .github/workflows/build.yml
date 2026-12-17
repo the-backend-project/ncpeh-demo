@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [ "main" ]
 
-# GITHUB_TOKEN reads the backend libraries and the Kafka transport from GitHub Packages
+# GITHUB_TOKEN reads the backend libraries, the Kafka transport and deploy-azure from GitHub Packages
 permissions:
   contents: read
   packages: read
