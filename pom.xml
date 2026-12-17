@@ -24,7 +24,7 @@
 
   <properties>
     <backend.version>0.5.0</backend.version>
-    <transport-kafka.version>0.2.0</transport-kafka.version>
+    <transport-kafka.version>0.3.0</transport-kafka.version>
     <deploy-azure.version>0.2.0</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
     <hapi-fhir.version>9.0.1</hapi-fhir.version>

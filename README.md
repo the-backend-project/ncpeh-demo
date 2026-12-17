@@ -332,12 +332,10 @@ The deployment has not run in Azure yet. What may need attention when it does:
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
-- **Event Hubs.** The API connects with SASL `PLAIN` and the connection string of an authorization rule. In a native
-  image that needs reachability metadata which transport-kafka doesn't ship yet
-  ([transport-kafka#13](https://github.com/the-backend-project/transport-kafka/issues/13)), and without which the
-  disclosures aren't published. It has been tried against a local broker requiring SASL `PLAIN`, not against Event
-  Hubs, which adds TLS. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's `KafkaTriggerFilter`
-  is tested with invocations written as the host writes them, also in its native image.
+- **Event Hubs.** The API connects with SASL `PLAIN` over TLS and the connection string of an authorization rule,
+  which transport-kafka tests in a native image against a broker of its own, but which hasn't been tried against Event
+  Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's `KafkaTriggerFilter` is tested
+  with invocations written as the host writes them, also in its native image.
 - **`ncp-se` is registered once.** New keys in the stack's configuration aren't taken, as its client id is taken.
   Destroy the stack to change them.
 
