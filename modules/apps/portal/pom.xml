@@ -41,6 +41,11 @@
       <artifactId>kafka-inbox</artifactId>
     </dependency>
     <dependency>
+      <!-- Takes the disclosures the Azure Functions host delivers, where the portal can't consume them itself -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>kafka-functions</artifactId>
+    </dependency>
+    <dependency>
       <!-- The access logs are looked up over HTTP -->
       <groupId>com.github.thxmasj.backend</groupId>
       <artifactId>http-inbox</artifactId>

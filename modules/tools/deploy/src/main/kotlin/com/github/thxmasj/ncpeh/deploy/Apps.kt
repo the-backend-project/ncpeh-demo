@@ -1,0 +1,162 @@
+package com.github.thxmasj.ncpeh.deploy
+
+import com.github.thxmasj.backend.deploy.EventHubsAccess
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Alerts.alerts
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Database.database
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Environment.environment
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Functions.functions
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Scale.scale
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.functionsAppArgs
+import com.github.thxmasj.backend.deploy.KafkaTrigger
+import com.google.gson.GsonBuilder
+import com.pulumi.core.Output
+
+/// What each app of the demo is given: its image, its database, its environment, with the URLs of the apps it talks
+/// to, and its functions, as compose.yaml gives them locally. The apps are deployed in the order of the properties, as
+/// each fetches from those before it when it starts.
+///
+/// @param urls   the URLs of the apps, known before they are deployed
+/// @param api    the access of the API to the Event Hubs namespace, which it publishes the disclosures to
+/// @param portal the access of the portal to the Event Hubs namespace, whose Kafka trigger consumes the disclosures
+internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal: EventHubsAccess) {
+
+  /// The URLs of the apps, `https://` and the host name, without a slash at the end
+  data class Urls(
+    val identityProvider: Output<String>,
+    val sources: Output<String>,
+    val api: Output<String>,
+    val treatment: Output<String>,
+  )
+
+  /// The stubs of the national services, and of the eID of the country of treatment, which keep nothing. The eID's
+  /// codes are kept in memory, so a code must be redeemed on the instance which issued it: there is one at most.
+  val sources: FunctionsAppArgs = functionsAppArgs(settings.images.sources)
+    .environment(environment()
+      .variables(mapOf("EID_CLIENT_ID" to "idp"))
+      .outputs(mapOf("EID_ISSUER" to urls.sources.applyValue { "$it/eid" }))
+      .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret)))
+    .scale(scale().maximumInstanceCount(1))
+    .alerts(alerts(settings))
+    .build()
+
+  /// The identity provider of the backend project, which signs doctors in with the eID stub and imports the clients of
+  /// the treatment app and the citizen portal. The bootstrap client registers ncp-se once it is deployed.
+  val identityProvider: FunctionsAppArgs = functionsAppArgs(settings.images.identityProvider)
+    .database(database(settings).role("IdentityProvider"))
+    .environment(environment()
+      .variables(mapOf("UPSTREAM_CLIENT_ID" to "idp"))
+      .urlVariables(listOf("ISSUER"))
+      .outputs(mapOf(
+        "UPSTREAM_ISSUER" to urls.sources.applyValue { "$it/eid" },
+        "CLIENTS" to urls.treatment.applyValue { clients(it, settings) },
+      ))
+      // The bootstrap client id is no secret, but the identity provider requires both or none, also when it migrates,
+      // which isn't given the secrets
+      .secrets(secrets(
+        "SIGNING_KEYS" to settings.signingKeys,
+        "BOOTSTRAP_CLIENT_ID" to Output.of(BOOTSTRAP_CLIENT_ID),
+        "BOOTSTRAP_CLIENT_SECRET" to settings.bootstrapClientSecret,
+        "UPSTREAM_CLIENT_SECRET" to settings.eidClientSecret,
+      )))
+    .alerts(alerts(settings))
+    .build()
+
+  /// The API of the contact point, which publishes the disclosures to Event Hubs with the Kafka outbox. Loading the
+  /// validator allocates heavily, and an instance has more processors with more memory.
+  val api: FunctionsAppArgs = functionsAppArgs(settings.images.api)
+    .database(database(settings).role("NcpehApi"))
+    .environment(environment()
+      .variables(mapOf(
+        "KAFKA_TOPIC" to TOPIC,
+        "KAFKA_SECURITY_PROTOCOL" to "SASL_SSL",
+        "KAFKA_SASL_MECHANISM" to "PLAIN",
+      ))
+      .urlVariables(listOf("API_URL"))
+      .outputs(mapOf(
+        "TOKEN_ISSUER" to urls.identityProvider,
+        "REGISTER_URL" to urls.sources.applyValue { "$it/register/Patient" },
+        "RECORD_URL" to urls.sources.applyValue { "$it/record/critical-information" },
+        "MEDICATIONS_URL" to urls.sources.applyValue { "$it/medications/MedicationStatement" },
+        "KAFKA_BOOTSTRAP_SERVERS" to api.bootstrapServers(),
+      ))
+      .secrets(secrets("KAFKA_SASL_JAAS_CONFIG" to api.saslJaasConfig())))
+    .scale(scale().instanceMemory(settings.apiInstanceMemory))
+    .alerts(alerts(settings))
+    .build()
+
+  /// The application of the country of treatment, which signs doctors in at the identity provider, and asks the API
+  /// for summaries as ncp-se
+  val treatment: FunctionsAppArgs = functionsAppArgs(settings.images.treatment)
+    .database(database(settings).role("NcpehTreatment"))
+    .environment(environment()
+      .variables(mapOf(
+        "CLIENT_ID" to "treatment",
+        "NCP_CLIENT_ID" to "ncp-se",
+        "PROFESSIONAL_ORGANISATION" to settings.professionalOrganisation,
+      ))
+      .urlVariables(listOf("URL"))
+      .outputs(mapOf("ISSUER" to urls.identityProvider, "NCPEH_URL" to urls.api))
+      .secrets(secrets(
+        "CLIENT_SECRET" to settings.treatmentClientSecret,
+        "NCP_CLIENT_KEY" to settings.ncpClientKey,
+      )))
+    .alerts(alerts(settings))
+    .build()
+
+  /// The access log of the citizen portal, to which the Functions host delivers the disclosures with the Kafka trigger
+  /// of the function [DISCLOSURES_FUNCTION]
+  val portal: FunctionsAppArgs = functionsAppArgs(settings.images.portal)
+    .database(database(settings).role("NcpehPortal"))
+    .environment(environment()
+      .variables(mapOf("KAFKA_TOPIC" to TOPIC, "DISCLOSURES_FUNCTION" to DISCLOSURES_FUNCTION))
+      .outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider))
+      .secrets(portal.triggerEnvironment()))
+    .functions(functions()
+      .definitions(listOf(KafkaTrigger(DISCLOSURES_FUNCTION, TOPIC, "ncpeh-portal").definition()))
+      .hostExtensions(KafkaTrigger.HOST_EXTENSIONS))
+    .alerts(alerts(settings))
+    .build()
+
+  companion object {
+    /// The topic of the disclosures, an event hub of the namespace
+    const val TOPIC = "ncpeh.disclosures"
+    /// The function whose Kafka trigger delivers the disclosures to the portal
+    const val DISCLOSURES_FUNCTION = "disclosures"
+    /// The client of the identity provider which registers the others
+    const val BOOTSTRAP_CLIENT_ID = "admin"
+
+    /// The clients the identity provider imports: the treatment app, which signs doctors in, and the citizen portal,
+    /// which looks up the access logs, as in compose.yaml
+    fun clients(treatmentUrl: String, settings: Settings): String = GsonBuilder().disableHtmlEscaping().create().toJson(listOf(
+      mapOf(
+        "client_id" to "treatment",
+        "secret_hash" to settings.treatmentClientSecretHash,
+        "grant_types" to listOf("authorization_code"),
+        "redirect_uris" to listOf("$treatmentUrl/callback"),
+      ),
+      mapOf(
+        "client_id" to "citizen-portal",
+        "secret_hash" to settings.citizenPortalClientSecretHash,
+        "scope" to "access-log",
+      ),
+    ))
+
+    private fun database(settings: Settings): FunctionsAppArgs.Database.Builder {
+      val database = database()
+      settings.autoPauseDelay?.let { database.autoPauseDelay(it) }
+      settings.deployerIp?.let { database.deployerIp(it) }
+      return database
+    }
+
+    private fun alerts(settings: Settings): FunctionsAppArgs.Alerts.Builder {
+      val alerts = alerts().emails(settings.alertEmails)
+      settings.alertFrequency?.let { alerts.frequency(it) }
+      return alerts
+    }
+
+    /// The secrets as the environment variables of an app
+    private fun secrets(vararg secrets: Pair<String, Output<String>>): Output<Map<String, String>> =
+      Output.all(secrets.map { it.second }).applyValue { values -> secrets.map { it.first }.zip(values).toMap() }
+  }
+}
