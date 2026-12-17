@@ -862,6 +862,7 @@ ce962b1c90ce68d78b008cf7c4b6803af6cc5eb5e4a2ec161667115f3209dd1d  org/apache/mav
 cea5dd2b7c6be818fa8d6b73cff4edacaecefec5842d361a791b7f47974fe156  org/apache/maven/maven-archiver/3.6.5/maven-archiver-3.6.5.jar
 cecd8e4e220c17af020c64df4e15da57930e6b0982babcfe7dbf77bb0bda0061  io/opentelemetry/opentelemetry-sdk/1.40.0/opentelemetry-sdk-1.40.0.pom
 ced16394f469212064d0fe2184eb6f8db1dabb37ca43091bd050dddca94a82de  net/javacrumbs/future-converter/future-converter-common/1.2.0/future-converter-common-1.2.0.pom
+cee9ee08f1232a5e1a14e27579989b8dc8b485cecd349b93cd9b45706b61bdcc  com/github/thxmasj/backend/deploy/deploy-azure/0.3.0/deploy-azure-0.3.0.pom
 cef80fec86454f6806bfb0df24669b5c6f32e2cb728539ea859f47dfdc9bbc17  org/junit/junit-bom/5.12.2/junit-bom-5.12.2.pom
 cf9f5cddd094740deb8912cfe06ddeda81f8bd914779aa9037488c27d08fe7da  org/apache/maven/maven-parent/50/maven-parent-50.pom
 cfc1bb261c87e0258f9caa1da676a9ea363b15f064ed275ad8379b2d7a4d1eeb  ca/uhn/hapi/fhir/hapi-fhir-validation-resources-r4/9.0.1/hapi-fhir-validation-resources-r4-9.0.1.jar
@@ -885,6 +886,7 @@ d3e7862596ab2d40040975ce6f1d13483d73e88a678755dd8665825556f33b69  io/netty/netty
 d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0  org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
 d40318527f56033e0ff0789971cc38c856aa99a685eea11270814e7f1eda9fba  org/apache/commons/commons-parent/98/commons-parent-98.pom
 d4242a6174243f1e680434571ba4e6a1dbae199c0bc350a987d5fb9c3ce1e0d3  org/apache/velocity/velocity-engine-core/2.3/velocity-engine-core-2.3.pom
+d4525577fc54bc5569e77b371b0e521afc5f1f43f43ae4eca2d4f5b8686d0796  com/github/thxmasj/backend/deploy/deploy-azure/0.3.0/deploy-azure-0.3.0.jar
 d4b9e31a7e9ea490c562a2bdeced94eef3f08c8d0a5378add3d6bcf8828334bf  org/apache/velocity/velocity-engine-parent/2.4/velocity-engine-parent-2.4.pom
 d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb  org/apache/commons/commons-parent/69/commons-parent-69.pom
 d53714ed2649b8173288f65405e54fbef751656b91480c5459f4dc0192002472  org/eclipse/jgit/org.eclipse.jgit-parent/7.4.0.202509020913-r/org.eclipse.jgit-parent-7.4.0.202509020913-r.pom
