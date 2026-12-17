@@ -244,6 +244,31 @@ memory, as its executable carries the FHIR model and packages of the validator. 
 give `docker build` its `Dockerfile`, from the repository root:
 `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
 
+## Releasing
+
+A release publishes the images of the processes to the GitHub Container Registry, so that a deployment takes an image
+built by CI for a known version instead of building one. Someone who can write to the repository makes it from `main`,
+once the build of `main` has passed, by creating a GitHub release whose tag is the version, without a `v`. The workflow
+`release.yml` then sets the version of the modules to the tag, builds the jars, and builds and pushes each image for
+`linux/amd64`, without quick build mode, labelled with the repository and the version:
+
+| Image | Built from |
+|---|---|
+| `ghcr.io/the-backend-project/ncpeh-api:<version>` | `modules/apps/ncpeh/api` |
+| `ghcr.io/the-backend-project/ncpeh-sources:<version>` | `modules/apps/sources` |
+| `ghcr.io/the-backend-project/ncpeh-portal:<version>` | `modules/apps/portal` |
+| `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
+
+The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
+by which a deployment pins the image it runs, as a tag can be pushed again. If an image fails to build, re-run the
+failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
+of the four packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend
+project.
+
+The identity provider isn't built from this repository: the backend project publishes its image with its own releases
+(see [The images of a release](https://the-backend-project.github.io/backend/deployment/#the-images-of-a-release)).
+
 ## Deploying to Azure
 
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
@@ -289,6 +314,18 @@ identity provider at the eID stub, and of the clients `treatment` and `citizen-p
 imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets encrypted, and only
 those missing are made when it is run again.
 
+To deploy the images of a release (see [Releasing](#releasing)) instead of building them, pull them and set them in the
+stack's configuration, in place of `bin/build-azure-images.sh`, as the deployment reads the images from the local
+Docker engine. The identity provider's image is still built by `bin/build-azure-images.sh`, or pulled from a release of
+the backend project that publishes it.
+
+```shell
+docker pull ghcr.io/the-backend-project/ncpeh-api:0.1.0
+pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api:0.1.0
+```
+
+and likewise `sourcesImage`, `portalImage` and `treatmentImage`.
+
 Then sign in as a doctor at the treatment app, `pulumi --cwd modules/tools/deploy --stack demo stack output
 treatmentUrl`, or ask for a summary as `ncp-se`:
 
@@ -303,7 +340,7 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
 
 | Key | Default | Description |
 |---|---|---|
-| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The local images of the apps, built for `linux/amd64` |
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`, in the local Docker engine: built, or pulled from a release |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
 | `databaseAutoPauseDelay` | `60` | Minutes without connections before a database pauses, at least 15, or `-1` to never pause |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
@@ -374,4 +411,5 @@ bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for helsepers
 OpenID Connect og slår opp sammendrag gjennom API-et.
 
 Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, med Event Hubs i stedet
-for Kafka. Det er ikke prøvd i Azure ennå.
+for Kafka. Det er ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry,
+slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon.
