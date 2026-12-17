@@ -176,8 +176,7 @@ The real MyHealth@EU works differently, and the demo simplifies it:
 The libraries are released to GitHub Packages, which Maven reads with a token, as for the
 [backend project](https://the-backend-project.github.io/backend/getting-started/#getting-the-libraries-from-github-packages).
 ncpeh-demo reads from two repositories of it, `github` for the backend libraries and `github-transport-kafka` for the
-Kafka transport, so add a server with your token for each to `~/.m2/settings.xml`, as `bin/write-maven-settings.sh`
-does in CI.
+Kafka transport, so add a server with your token for each to `~/.m2/settings.xml`. Then build and test it:
 
 ```shell
 bin/start-mssql.sh   # SQL Server on port 11433, for the tests
