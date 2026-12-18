@@ -306,11 +306,10 @@ function apps, also by each other, and the database at the public endpoint of it
 services and the deploying machine through, with Microsoft Entra authentication only, as deploy-azure's
 [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With `disclosures` set to
 `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
-portal. Left out of the diagram: each app's storage account, Key Vault, managed identities, Application Insights and
-alerts, and, for an app with a database, its migrate admin process in Container Instances, with the container registry
-it is run from, which deploy-azure's [What is
-deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
-which the deploying machine creates them all through.
+portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, and,
+for an app with a database, its migrate admin process in Container Instances, with the container registry it is run
+from, which deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed)
+describes; and Azure Resource Manager, which the deploying machine creates them all through.
 
 What goes over the HTTPS paths:
 
