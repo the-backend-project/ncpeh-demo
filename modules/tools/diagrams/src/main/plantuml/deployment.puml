@@ -42,7 +42,7 @@ node "Azure region, azure-native:location" <<cloud>> as azure {
   node "<img:azure/Function-Apps.svg{scale=2}>\n**ncpeh-sources**\n----\n<<artifact>> ncpeh-sources" <<function app>> as sources
   node "<img:azure/Function-Apps.svg{scale=2}>\n**ncpeh-portal**\n----\n<<artifact>> ncpeh-portal" <<function app>> as portal
   node "Azure SQL server" <<SQL server>> as server {
-    database "<img:azure/SQL-Database.svg{scale=2}>\n**ncpeh-db**\na schema for each app" <<serverless database>> as db
+    database "<img:azure/SQL-Database.svg{scale=2}>\n**ncpeh-db**\na schema for each app" <<database>> as db
   }
 }
 

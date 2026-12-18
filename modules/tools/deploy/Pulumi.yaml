@@ -64,7 +64,7 @@ config:
   disclosures:
     type: string
     default: http
-    description: How the disclosures go from the API to the portal, http, delivered by the API with an access token of its client ncpeh-api, or kafka, by an Event Hubs namespace of the Standard tier, which has a fixed price
+    description: How the disclosures go from the API to the portal, http, delivered by the API with an access token of its client ncpeh-api, or kafka, by an Event Hubs namespace, which has a fixed price
   apiClientKey:
     type: string
     secret: true

@@ -290,25 +290,25 @@ The identity provider isn't built from this repository: the backend project publ
 
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
 `FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
-identity provider, is a function app of its own on the Flex Consumption plan. The apps but the stubs, which keep
-nothing, share one serverless Azure SQL database, each in a schema of its own, as they do locally, and their migrate
-admin processes are run from one container registry. The API delivers the disclosures to the portal over HTTP (see
-[Disclosures](#disclosures)), as a Kafka broker would cost a fixed price. With the setting `disclosures` set to `kafka`,
-they go through [Event Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) instead,
-which speaks Kafka: the API publishes them with the Kafka outbox, as in Compose, and the portal's Functions host
-consumes them with a Kafka trigger. Read deploy-azure's README for what it deploys for each app, and how.
+identity provider, is a function app of its own. The apps but the stubs, which keep nothing, share one Azure SQL
+database, each in a schema of its own, as they do locally, and their migrate admin processes are run from one container
+registry. The API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a Kafka broker
+would cost a fixed price. With the setting `disclosures` set to `kafka`, they go through [Event
+Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) instead, which speaks Kafka: the API
+publishes them with the Kafka outbox, as in Compose, and the portal's Functions host consumes them with a Kafka trigger.
+Read deploy-azure's README for what it deploys for each app, and how.
 
 ![The deployment to Azure](docs/images/deployment.svg)
 
-The diagram is a UML deployment diagram. Each app in Azure is a function app on the Flex Consumption plan, and each,
-like the database's server, is in a resource group of its own. Nothing is in a virtual network: the apps are reached at
-the public URLs of their function apps, also by each other, and the database at the public endpoint of its server,
-which its firewall lets Azure services and the deploying machine through, with Microsoft Entra authentication only, as
-deploy-azure's [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With
-`disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path
-from the API to the portal. Left out of the diagram: each app's storage account, Key Vault, managed identities,
-Application Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances,
-with the container registry it is run from, which deploy-azure's [What is
+The diagram is a UML deployment diagram. Each app in Azure is a function app, and each, like the database's server, is
+in a resource group of its own. Nothing is in a virtual network: the apps are reached at the public URLs of their
+function apps, also by each other, and the database at the public endpoint of its server, which its firewall lets Azure
+services and the deploying machine through, with Microsoft Entra authentication only, as deploy-azure's
+[Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With `disclosures` set to
+`kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
+portal. Left out of the diagram: each app's storage account, Key Vault, managed identities, Application Insights and
+alerts, and, for an app with a database, its migrate admin process in Container Instances, with the container registry
+it is run from, which deploy-azure's [What is
 deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
 which the deploying machine creates them all through.
 
@@ -402,7 +402,7 @@ one of its own, gets the shared ones at the next `pulumi up`, which deletes the 
 | `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB, which is also the most a free database may have |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
 | `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
-| `disclosures` | `http` | How the disclosures go from the API to the portal: `http`, delivered by the API, or `kafka`, through an Event Hubs namespace of the Standard tier, which has a fixed price |
+| `disclosures` | `http` | How the disclosures go from the API to the portal: `http`, delivered by the API, or `kafka`, through an Event Hubs namespace, which has a fixed price |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
 | `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewall of the database |
 
@@ -423,8 +423,8 @@ defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not t
 |---|---|---|
 | The container registry | $0.17 a day | $5 |
 | The alerts, three for each app, every 15 minutes | | A few dollars |
-| The database | Free, within the limit of the free offer | $0 |
-| The function apps | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| The database, serverless | Free, within the limit of the free offer | $0 |
+| The function apps, on the Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
 | Key Vaults, Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
 | The Event Hubs namespace, one throughput unit, with `disclosures` set to `kafka` | $0.03 an hour | $22 |
 
