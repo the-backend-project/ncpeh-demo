@@ -18,8 +18,8 @@ where they apply here. In particular:
 - After adding or upgrading a dependency or plugin, record the checksums and sort `.mvn/checksums/checksums.sha256`
   with `LC_ALL=C sort`, as the backend project does. The FHIR packages the validator loads are downloaded by the
   build, with their SHA-256 in `modules/apps/ncpeh/domain/pom.xml`.
-- After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`, and look at them before
-  committing them.
+- After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`, and
+  look at them before committing them.
 - Keep the README in line with the change, in the same pull request, the Norwegian summary included.
 
 <!-- BEGIN shared conventions: copied from the-backend-project/agents, change them there -->

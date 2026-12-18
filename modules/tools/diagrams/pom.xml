@@ -9,8 +9,8 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <!-- Draws the diagrams of the README into docs/images, from the entity types of the API. Not a process: it is run by
-       bin/draw-diagrams.sh. -->
+  <!-- Draws the diagrams of the README into docs/images, from the entity types of the API, and the deployment to Azure
+       from src/main/plantuml. Not a process: it is run by bin/draw-diagrams.sh. -->
   <artifactId>ncpeh-diagrams</artifactId>
 
   <dependencies>
@@ -21,6 +21,10 @@
     <dependency>
       <groupId>com.github.thxmasj.backend</groupId>
       <artifactId>diagram</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.sourceforge.plantuml</groupId>
+      <artifactId>plantuml-mit</artifactId>
     </dependency>
   </dependencies>
 

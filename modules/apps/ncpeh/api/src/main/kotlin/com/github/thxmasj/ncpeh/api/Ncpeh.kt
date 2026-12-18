@@ -13,10 +13,14 @@ import com.github.thxmasj.backend.http.inbox.DPoPProofs
 import com.github.thxmasj.backend.http.inbox.HttpInbox
 import com.github.thxmasj.backend.http.inbox.HttpServer
 import com.github.thxmasj.backend.http.inbox.NettyHttpServer
+import com.github.thxmasj.backend.http.outbox.AccessTokenSupplier
 import com.github.thxmasj.backend.http.outbox.JdkHttpClient
+import com.github.thxmasj.backend.http.outbox.NettyHttpClient
+import com.github.thxmasj.backend.http.outbox.NettyHttpClientBuilder
 import com.github.thxmasj.backend.transport.kafka.outbox.KafkaOutboxProducer
 import com.github.thxmasj.ncpeh.PatientSummaries
 import com.github.thxmasj.ncpeh.SummaryValidator
+import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.time.Clock
 import java.time.Duration
@@ -28,7 +32,10 @@ import reactor.core.publisher.Mono
 ///
 /// Usage:
 ///
-/// - `ncpeh-api` serves the API on `$PORT` until terminated.
+/// - `ncpeh-api` serves the API on `$PORT` until terminated. It publishes the disclosures to Kafka if
+///   `KAFKA_BOOTSTRAP_SERVERS` is set, as in Compose, and otherwise delivers them to the citizen portal at `PORTAL_URL`
+///   over HTTP, with an access token of the identity provider it gets as the client `CLIENT_ID`, authenticated with
+///   the private key `CLIENT_KEY`, as on Azure, which spares the deployment a Kafka broker.
 /// - `ncpeh-api migrate` creates the database schema and exits. Run it as a one-off admin process before serving.
 object Ncpeh {
 
@@ -58,12 +65,13 @@ object Ncpeh {
     }
   }
 
-  /// The API serving, with its state machine and the producer of the disclosures, which are closed in this order
-  internal class Running(val server: HttpServer.Listening, val stateMachine: StateMachine, val producer: KafkaOutboxProducer) {
+  /// The API serving, with its state machine and the producer of the disclosures, if they are published to Kafka,
+  /// which are closed in this order
+  internal class Running(val server: HttpServer.Listening, val stateMachine: StateMachine, val producer: KafkaOutboxProducer?) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
-      runCatching { producer.close() }.onFailure { System.err.println("Failed to stop the Kafka producer: $it") }
+      runCatching { producer?.close() }.onFailure { System.err.println("Failed to stop the Kafka producer: $it") }
     }
   }
 
@@ -78,7 +86,8 @@ object Ncpeh {
   internal fun start(config: Config): Running {
     // Loads the profiles before serving, as the first summary would otherwise wait for it
     val validator = SummaryValidator.create()
-    val producer = KafkaOutboxProducer(config.kafka.ifEmpty { throw IllegalArgumentException("Environment variable KAFKA_BOOTSTRAP_SERVERS is required") })
+    val producer = config.kafka.takeIf { it.isNotEmpty() }?.let(::KafkaOutboxProducer)
+    val publication = if (producer != null) PatientSummaries.Publication.Kafka(producer, config.topic) else portal(config)
     val summaries = PatientSummaries(
       PatientSummaries.NationalServices(
         config.required(config.register, "REGISTER_URL"),
@@ -88,7 +97,7 @@ object Ncpeh {
         JdkHttpClient(),
       ),
       validator,
-      PatientSummaries.Publication(producer, config.topic),
+      publication,
     )
     val verifier = AccessTokenVerifier.fetchingKeys(
       config.required(config.keys, "TOKEN_ISSUER"),
@@ -101,6 +110,23 @@ object Ncpeh {
     val stateMachine = stateMachine(config, inbox)
     return Running(serve(stateMachine, inbox, config.port), stateMachine, producer)
   }
+
+  /// The delivery of the disclosures to the portal over HTTP, with access tokens of the scope `disclosures`, which the
+  /// client gets at the identity provider's token endpoint with a client assertion signed by its key
+  private fun portal(config: Config): PatientSummaries.Publication.Http {
+    val portal = config.portal
+      ?: throw IllegalArgumentException("Environment variable KAFKA_BOOTSTRAP_SERVERS or PORTAL_URL is required")
+    val issuer = config.required(config.issuer, "TOKEN_ISSUER")
+    val http = NettyHttpClientBuilder().responseTimeout(Duration.ofSeconds(30)).build()
+    val tokens = AccessTokenSupplier.Builder(NettyHttpClient(http), URI.create("${issuer.toString().trimEnd('/')}/token"))
+      .privateKeyJwt(config.clientId, config.required(config.clientKey, "CLIENT_KEY"), issuer)
+      .scopes(listOf(DISCLOSURES_SCOPE))
+      .build()
+    return PatientSummaries.Publication.Http(portal, NettyHttpClient(http, tokens))
+  }
+
+  /// The scope of the portal's access tokens for delivering disclosures
+  private const val DISCLOSURES_SCOPE = "disclosures"
 
   private fun stateMachine(config: Config, inbox: HttpInbox) = StateMachine(
     null,

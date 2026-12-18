@@ -23,7 +23,8 @@ with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/)
   timeout. A service that fails or is slow doesn't fail the summary: its sections say that the information is
   unavailable.
 - **The patient sees who looked.** Every disclosure is published to Kafka by the Kafka outbox, and a citizen portal
-  consumes them with the Kafka inbox into an access log of each patient.
+  consumes them with the Kafka inbox into an access log of each patient. On Azure, the API delivers them to the portal
+  over HTTP instead, with the HTTP outbox, which spares the deployment a Kafka broker (see [Disclosures](#disclosures)).
 
 ## Modules
 
@@ -42,7 +43,7 @@ modules/apps/
     database/   the SQL that sets up the local database, which compose.yaml runs
   sources/      ncpeh-sources: stubs of the national services, the population register, the core health record and
                 the medication list, and of the national eID which professionals sign in with
-  portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures published to Kafka
+  portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures of the API
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
 modules/tools/
   diagrams/     ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
@@ -70,7 +71,7 @@ patient, which asks Norway's, this one, with `GET /Patient/$summary?identifier=�
 3. **Collecting.** Each national service's reply is kept in the request's events, as `Source answered`, or, if it
    failed or didn't answer in time, `Source unavailable`. Once both have settled, in whichever session comes last, the
    summary is assembled from them, transcoded and validated:
-   - `Summary disclosed`: the summary is answered, and its disclosure published.
+   - `Summary disclosed`: the summary is answered, and its disclosure published, or delivered over HTTP.
    - `Partial summary disclosed`: as above, with the sections of a service that was unavailable saying so. A Warning,
      as the doctor gets less than there is.
    - `Summary invalid`: the assembled summary doesn't validate against the profiles, and is not disclosed (500).
@@ -111,11 +112,19 @@ sends a record again, lets the consumer deduplicate it.
 
 The citizen portal logs each disclosure in the access log of the patient, an entity created with the first one, and
 answers the log with `GET /patients/{identifier}/disclosures`. It consumes the disclosures with a consumer of its own,
-or, on Azure Functions, where it scales to zero and the consumer would stop with it, the Functions host consumes them
-with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION` and posts them to the portal, which takes them
-into the same Kafka inbox with `KafkaTriggerFilter` of transport-kafka (see [Deploying to Azure](#deploying-to-azure)). A patient whose summary has never been disclosed has no
-log, and the lookup is answered with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't
-exist.
+or, on Azure Functions with `disclosures` set to `kafka`, where it scales to zero and the consumer would stop with it,
+the Functions host consumes them with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION` and posts them
+to the portal, which takes them into the same Kafka inbox with `KafkaTriggerFilter` of transport-kafka (see [Deploying
+to Azure](#deploying-to-azure)). A patient whose summary has never been disclosed has no log, and the lookup is answered
+with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't exist.
+
+Without Kafka, as on Azure by default, the API delivers each disclosure to the portal with `PUT /disclosures/{request}`,
+a request of the HTTP outbox sent at least once: again, with a backoff, until the portal answers with 2xx, for a day at
+most. It authenticates with an access token of the scope `disclosures`, which it gets from the identity provider as a
+client of its own, `ncpeh-api`, with a client assertion signed by its key (`private_key_jwt`). The portal deduplicates
+the deliveries on the id of the request, and logs the disclosure as it does one from Kafka. The request is told once the
+portal has taken it, by `Disclosure delivered`, which the state diagram above, of the API publishing to Kafka as in
+Compose, doesn't show.
 
 ## Endpoints
 
@@ -189,7 +198,7 @@ bin/start-kafka.sh   # Kafka on port 19092, for the tests
 mvn verify
 ```
 
-After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`.
+After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`.
 
 HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
 carries it. `FhirModelFeature` registers the FHIR R4 and R5 model for reflection when the image is built, all of it,
@@ -281,31 +290,65 @@ The identity provider isn't built from this repository: the backend project publ
 
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
 `FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
-identity provider, is a function app of its own on the Flex Consumption plan, with a serverless Azure SQL database of
-its own but for the stubs, which keep nothing. The disclosures go through [Event
-Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), which speaks Kafka, in place of a
-Kafka broker. Read deploy-azure's README for what it deploys for each app, and how.
+identity provider, is a function app of its own. The apps but the stubs, which keep nothing, share one Azure SQL
+database, each in a schema of its own, as they do locally, and their migrate admin processes are run from one container
+registry. The API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a Kafka broker
+would cost a fixed price. With the setting `disclosures` set to `kafka`, they go through [Event
+Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) instead, which speaks Kafka: the API
+publishes them with the Kafka outbox, as in Compose, and the portal's Functions host consumes them with a Kafka trigger.
+Read deploy-azure's README for what it deploys for each app, and how.
 
-| App | Database | Is given the URL of | Event Hubs |
+![The deployment to Azure](docs/images/deployment.svg)
+
+The diagram is a UML deployment diagram. Each app in Azure is a function app, and each, like the database's server, is
+in a resource group of its own. Nothing is in a virtual network: the apps are reached at the public URLs of their
+function apps, also by each other, and the database at the public endpoint of its server, which its firewall lets Azure
+services and the deploying machine through, with Microsoft Entra authentication only, as deploy-azure's
+[Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With `disclosures` set to
+`kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
+portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, and,
+for an app with a database, its migrate admin process in Container Instances, with the container registry it is run
+from, which deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed)
+describes; and Azure Resource Manager, which the deploying machine creates them all through.
+
+What goes over the HTTPS paths:
+
+- The contact point of another country gets a token at the identity provider, with DPoP, and asks the API for
+  summaries with it.
+- The treatment app signs doctors in at the identity provider, which signs them in with the eID stub. It gets a token
+  as the client `ncp-se`, with DPoP, and asks the API for summaries with it.
+- The API asks the national services' stubs, fetches the identity provider's keys, and gets a token as `ncpeh-api`, to
+  deliver the disclosures to the portal.
+- The portal fetches the identity provider's keys. Citizens don't sign in to it: the portal of their country, which it
+  stands in for, would look up their access log with a token of the client `citizen-portal`.
+- The deploying machine registers `ncp-se` and `ncpeh-api` at the identity provider, with `compose/register-clients.sh`.
+
+The diagram is drawn by `bin/draw-diagrams.sh` from `modules/tools/diagrams/src/main/plantuml/deployment.puml`, with
+Microsoft's [Azure architecture icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in
+architecture diagrams and documentation. Draw it again after changing the deployment.
+
+| App | Schema of the database | Is given the URL of | Disclosures |
 |---|---|---|---|
-| The stubs | No | Its own, as the issuer of the eID stub | |
-| The identity provider | Yes | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
-| The API | Yes | The identity provider, and the national services | Publishes the disclosures with the Kafka outbox |
-| The treatment app | Yes | The identity provider, and the API | |
-| The citizen portal | Yes | The identity provider | The Functions host consumes the disclosures with a Kafka trigger, and posts them to it |
+| The stubs | None | Its own, as the issuer of the eID stub | |
+| The identity provider | `identity_provider` | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
+| The API | `ncpeh` | The identity provider, the national services, and the citizen portal | Delivers them to the portal over HTTP as `ncpeh-api`, or publishes them to Event Hubs with the Kafka outbox |
+| The treatment app | `ncpeh_treatment` | The identity provider, and the API | |
+| The citizen portal | `ncpeh_portal` | The identity provider | Takes them from the API, or from its Functions host, which consumes them from Event Hubs with a Kafka trigger |
 
-The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given
-the other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document
-of the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
-deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose.
-`AppsTest` checks what each app is given, under Pulumi's mocks.
+The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given the
+other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document of
+the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
+deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose, and
+`ncpeh-api`, the API's client, which the API is deployed after. Each app with a database has a role of its own, which
+its migrate admin process grants access to its schema, as in Compose, and users of its own, named after it. `AppsTest`
+checks what each app is given, under Pulumi's mocks.
 
 ### Deploying
 
-The requirements are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of
-[its requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs included, in a
-subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can create Azure SQL
-servers. From the repository root:
+The requirements are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of [its
+requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs only with `disclosures` set
+to `kafka`, in a subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can
+create Azure SQL servers. From the repository root:
 
 ```shell
 mvn package -DskipTests
@@ -317,10 +360,11 @@ pulumi --cwd modules/tools/deploy --stack demo up
 `bin/build-azure-images.sh` builds the images for `linux/amd64`, which Azure Functions runs, tagged `amd64`. On an arm64
 machine, such as a Mac with Apple Silicon, they are built under emulation, which takes long, the API's in particular:
 building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what `bin/generate-keys.sh` makes for Compose,
-the signing keys of the identity provider and the key of `ncp-se`, and the secrets: of the bootstrap client, of the
-identity provider at the eID stub, and of the clients `treatment` and `citizen-portal`, which the identity provider
-imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets encrypted, and only
-those missing are made when it is run again.
+the signing keys of the identity provider and the keys of `ncp-se` and `ncpeh-api`, and the secrets: of the bootstrap
+client, of the identity provider at the eID stub, and of the clients `treatment` and `citizen-portal`, which the
+identity provider imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets
+encrypted, and only those missing are made when it is run again. Each app is given its secrets through a Key Vault of
+its own, which its app settings refer to.
 
 To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
 configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
@@ -345,45 +389,84 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
   "$(pulumi config get ncpClientKey --stack demo)" 14835840264
 ```
 
-`pulumi destroy` deletes it all again.
+`pulumi destroy` deletes it all again. A stack deployed before the apps shared a database and a registry, each with
+one of its own, gets the shared ones at the next `pulumi up`, which deletes the old databases with their data.
 
 | Key | Default | Description |
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
-| `databaseAutoPauseDelay` | `60` | Minutes without connections before a database pauses, at least 15, or `-1` to never pause |
+| `databaseAutoPauseDelay` | `60` | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Azure fixes it at 15 for a free database. |
+| `databaseUseFreeLimit` | `true` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has ten. Only a database being made can be made free, so changing it on a deployed stack may fail, or take a new database. See [Costs](#costs). |
+| `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB, which is also the most a free database may have |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
 | `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
+| `disclosures` | `http` | How the disclosures go from the API to the portal: `http`, delivered by the API, or `kafka`, through an Event Hubs namespace, which has a fixed price |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
-| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewalls of the databases |
+| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewall of the database |
 
 The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`.
 
 ### Costs
 
-Most of it scales to zero: the function apps cost only while they handle requests, and the databases' compute only
-while they have connections, as they pause after an hour without. Five resources have a fixed price: the Event Hubs
-namespace, of the Standard tier, the lowest with the Kafka endpoint, and the container registries of the Basic tier, one
-for each of the four apps with a database, which their migrate admin processes pull the images from. See deploy-azure's
+Most of it scales to zero: the function apps cost only while they handle requests, and the database is free, within
+the monthly limit of the free offer. The container registry, which the migrate admin processes pull the images from,
+has a fixed price, and so has, with `disclosures` set to `kafka`, the Event Hubs namespace. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
+
+What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
+defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not tried yet](#not-tried-yet)):
+
+| What | Plan or tier | Price | A month |
+|---|---|---|---|
+| Azure Container Registry (`ncpeh-registry`) | Basic tier | $0.17 a day | $5 |
+| Azure Monitor alerts, three for each function app, every 15 minutes | | | A few dollars |
+| Azure SQL Database (`ncpeh-db`) | General Purpose service tier, serverless compute tier, Gen5 hardware | Free, within the limit of the free offer | $0 |
+| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`) | Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| Azure Key Vault, Application Insights, Azure Storage and Azure Container Instances, for each function app, named after it | Key Vaults: Standard tier. Storage accounts: Standard performance tier, locally redundant | | Cents, within the 5 GB of logs a month that are free |
+| Azure Event Hubs (`ncpeh-events`), one throughput unit, with `disclosures` set to `kafka` | Standard tier, the lowest with the Kafka endpoint | $0.03 an hour | $22 |
+
+The names are those the stack gives the resources, which Pulumi adds a random suffix to in Azure. Container Instances
+run the migrate admin processes, so only the function apps with a database have them.
+
+Unused or used, it costs around $5 to $8 a month, most of it the registry, and $22 more with Event Hubs.
+
+The free offer gives the database 100,000 vCore-seconds of compute a month, 32 GB of data and 32 GB of backups, and
+resets at the start of each calendar month. A database that is up is billed for at least half a vCore, so the
+vCore-seconds last some 55 hours of it being up. It pauses 15 minutes after its last connection, which Azure fixes for a
+free database, so a session of half an hour takes some 45 minutes of it. Deploying takes some too, as the migrate admin
+processes connect. When the vCore-seconds are used up, the database pauses until the next month, and the demo with it,
+as every app but the stubs keeps its state there. A subscription has ten free databases, and the region of its first one
+is that of all of them. The free offer has no SLA, keeps the backups for seven days, and can only be given to a database
+when it is made, so changing `databaseUseFreeLimit` on a deployed stack may fail, or take a new database, without the
+data. Without it, the database costs $0.29 an hour while it is up, for half a vCore, up to $210 a month if it never
+pauses, and up to $4.40 a month for 32 GB of storage. Check the [pricing
+calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
 
 The deployment has not run in Azure yet. What may need attention when it does:
 
 - **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
-  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume their databases, which can
-  take a minute. The first requests may then fail or time out. Setting `databaseAutoPauseDelay` to `-1` keeps the
-  databases running, at the price of their compute.
+  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
+  a minute. The first requests may then fail or time out. A free database pauses after 15 minutes without connections.
+  Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
+  compute.
+- **The free database's pause delay.** deploy-azure gives the database the pause delay of `databaseAutoPauseDelay`,
+  also when it is free, which Azure fixes at 15 minutes. Whether Azure ignores it or refuses the database hasn't been
+  tried.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
-- **Event Hubs.** The API connects with SASL `PLAIN` over TLS and the connection string of an authorization rule,
-  which transport-kafka tests in a native image against a broker of its own, but which hasn't been tried against Event
-  Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's `KafkaTriggerFilter` is tested
-  with invocations written as the host writes them, also in its native image.
-- **`ncp-se` is registered once.** New keys in the stack's configuration aren't taken, as its client id is taken.
-  Destroy the stack to change them.
+- **Delivering the disclosures over HTTP.** The API's HTTP client and its access tokens of `ncpeh-api` are tested on
+  the JVM, against a portal and a token endpoint of the test's own, and the portal's `PUT /disclosures/{request}`
+  against tokens of the test's own, but neither has run in the API's native image, nor against the identity provider.
+- **Event Hubs**, with `disclosures` set to `kafka`. The API connects with SASL `PLAIN` over TLS and the connection
+  string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
+  hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
+  `KafkaTriggerFilter` is tested with invocations written as the host writes them, also in its native image.
+- **`ncp-se` and `ncpeh-api` are registered once.** New keys in the stack's configuration aren't taken, as their
+  client ids are taken. Destroy the stack to change them.
 
 ## Gaps
 
@@ -397,8 +480,8 @@ The deployment has not run in Azure yet. What may need attention when it does:
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
-- **Not tried in Azure yet**: the deployment to Azure Functions, with Event Hubs in place of Kafka, has been written
-  and tested locally, but not run in Azure (see [Not tried yet](#not-tried-yet)).
+- **Not tried in Azure yet**: the deployment to Azure Functions, with HTTP, or Event Hubs, in place of Kafka, has been
+  written and tested locally, but not run in Azure (see [Not tried yet](#not-tried-yet)).
 
 ## Sammendrag på norsk
 
@@ -414,12 +497,14 @@ tidsavbrudd, siden legen i utlandet venter: svarer en tjeneste ikke, sier sammen
 er tilgjengelige. Problemene er kodet i ICPC-2 og omkodet til ICD-10, og sammendraget valideres mot profilene før det
 utleveres.
 
-Hver utlevering publiseres til Kafka, og en innbyggerportal fører den i pasientens innsynslogg, slik at pasienten kan se
-hvem som har sett sammendraget. Kontaktpunktene i andre land autentiseres med `private_key_jwt` og får tilgangstokener
-bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for helsepersonell i utlandet logger dem inn med
-OpenID Connect og slår opp sammendrag gjennom API-et.
+Hver utlevering publiseres til Kafka, eller leveres over HTTP i Azure, og en innbyggerportal fører den i pasientens
+innsynslogg, slik at pasienten kan se hvem som har sett sammendraget. Kontaktpunktene i andre land autentiseres med
+`private_key_jwt` og får tilgangstokener bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for
+helsepersonell i utlandet logger dem inn med OpenID Connect og slår opp sammendrag gjennom API-et.
 
-Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, med Event Hubs i stedet
-for Kafka. Det er ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry,
-slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et
-image fra en release av backend-prosjektet.
+Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, der API-et leverer
+utleveringene til portalen over HTTP i stedet for gjennom Kafka, som ellers ville kostet en fast pris for Event Hubs.
+Diagrammet under [Deploying to Azure](#deploying-to-azure) viser hvordan delene henger sammen der. Det er ikke prøvd i
+Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry, slik at en installasjon kan bruke
+imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et image fra en release av
+backend-prosjektet.

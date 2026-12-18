@@ -3,6 +3,7 @@ package com.github.thxmasj.ncpeh.deploy
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsAppArgs
 import com.github.thxmasj.backend.deploy.FunctionsAppName
+import com.github.thxmasj.backend.deploy.SqlDatabaseArgs.sqlDatabaseArgs
 import com.google.gson.JsonParser
 import com.pulumi.core.Output
 import com.pulumi.resources.ComponentResourceOptions
@@ -17,12 +18,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 
 /// What each app is given, with the URLs of the others, under Pulumi's mocks, which give every name the suffix
-/// `k3x9q0ab` and every authorization rule of Event Hubs the same keys. Nothing is deployed: `FunctionsApp`, which
-/// would run Docker and the Azure CLI, isn't made.
+/// `k3x9q0ab` and every authorization rule of Event Hubs the same keys, with the disclosures delivered over HTTP, as by
+/// default, and published to Event Hubs. Nothing is deployed: `FunctionsApp`, which would run Docker and the Azure CLI,
+/// isn't made.
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AppsTest {
 
   private val namespace = "/subscriptions/0000/resourceGroups/ncpeh-events1234/providers/Microsoft.EventHub/namespaces/ncpeh-events5678"
+  private val databaseId = "/subscriptions/0000/resourceGroups/ncpeh-db1234/providers/Microsoft.Sql/servers/ncpeh-db5678/databases/ncpeh-db9012"
+  private val registryId = "/subscriptions/0000/resourceGroups/ncpeh-registry1234/providers/Microsoft.ContainerRegistry/registries/ncpehregistry5678"
   private val connectionString = "Endpoint=sb://ncpeh-events5678.servicebus.windows.net/;SharedAccessKeyName=r;SharedAccessKey=k"
   private val settings = Settings(
     images = Settings.Images("api:amd64", "sources:amd64", "portal:amd64", "treatment:amd64", "idp:amd64"),
@@ -36,15 +40,23 @@ class AppsTest {
     ncpJwks = """{"keys":[]}""",
     professionalOrganisation = "Karolinska University Hospital (demo)",
     apiInstanceMemory = 4096,
-    autoPauseDelay = null,
+    database = sqlDatabaseArgs().build(),
+    disclosures = "http",
+    apiClientKey = Output.of("api-key"),
+    apiJwks = """{"keys":[{"kid":"api"}]}""",
     deployerIp = "192.0.2.1",
     alertEmails = listOf("ops@example.com"),
     alertFrequency = null,
   )
 
-  /// The environment of each app, by the app's image, with its outputs and secrets resolved
+  /// The environment of each app, by the app's image, with its outputs and secrets resolved, of the disclosures
+  /// published to Event Hubs, and of those delivered over HTTP
   private val environments = mutableMapOf<String, Map<String, String>>()
+  private val httpEnvironments = mutableMapOf<String, Map<String, String>>()
+  /// The database and registry each app with a database is given, by the app's image
+  private val shared = mutableMapOf<String, Pair<String, String>>()
   private val args = mutableMapOf<String, FunctionsAppArgs>()
+  private val httpArgs = mutableMapOf<String, FunctionsAppArgs>()
 
   private fun url(app: String) = "https://$app-k3x9q0ab.azurewebsites.net"
 
@@ -64,22 +76,40 @@ class AppsTest {
     }
     PulumiTest.withMocks(mocks).runTest { _ ->
       val name = { app: String -> FunctionsAppName(app, ComponentResourceOptions.Empty).url() }
-      val apps = Apps(
-        Apps.Urls(name("ncpeh-idp"), name("ncpeh-sources"), name("ncpeh-api"), name("ncpeh-treatment")),
-        settings,
-        EventHubsAccess("ncpeh-api", Output.of(namespace), ComponentResourceOptions.Empty),
-        EventHubsAccess("ncpeh-portal", Output.of(namespace), ComponentResourceOptions.Empty),
+      val urls = Apps.Urls(name("ncpeh-idp"), name("ncpeh-sources"), name("ncpeh-api"), name("ncpeh-treatment"), name("ncpeh-portal"))
+      val kafka = Apps(
+        urls,
+        settings.copy(disclosures = "kafka", apiClientKey = null, apiJwks = null),
+        Output.of(databaseId),
+        Output.of(registryId),
+        Apps.Disclosures.Kafka(
+          EventHubsAccess("ncpeh-api", Output.of(namespace), ComponentResourceOptions.Empty),
+          EventHubsAccess("ncpeh-portal", Output.of(namespace), ComponentResourceOptions.Empty),
+        ),
       )
-      for (app in listOf(apps.sources, apps.identityProvider, apps.api, apps.treatment, apps.portal)) {
+      val http = Apps(urls, settings, Output.of(databaseId), Output.of(registryId), Apps.Disclosures.Http)
+      for (app in listOf(kafka.sources, kafka.identityProvider, kafka.api, kafka.treatment, kafka.portal)) {
         args[app.image()] = app
-        val environment = app.environment()
-        val outputs = environment.outputs().entries.toList()
-        Output.tuple(Output.all(outputs.map { it.value }), environment.secrets()).applyValue { t ->
-          environments[app.image()] = environment.variables() + outputs.map { it.key }.zip(t.t1!!).toMap() + t.t2!!
-          null
+        app.database()?.let { db ->
+          Output.tuple(db.databaseId(), db.registryId()).applyValue { t -> shared[app.image()] = t.t1!! to t.t2!!; null }
         }
+        resolve(app, environments)
+      }
+      for (app in listOf(http.api, http.portal)) {
+        httpArgs[app.image()] = app
+        resolve(app, httpEnvironments)
       }
     }.throwOnError()
+  }
+
+  /// The environment of the app, with its outputs and secrets, once they are resolved
+  private fun resolve(app: FunctionsAppArgs, into: MutableMap<String, Map<String, String>>) {
+    val environment = app.environment()
+    val outputs = environment.outputs().entries.toList()
+    Output.tuple(Output.all(outputs.map { it.value }), environment.secrets()).applyValue { t ->
+      into[app.image()] = environment.variables() + outputs.map { it.key }.zip(t.t1!!).toMap() + t.t2!!
+      null
+    }
   }
 
   @AfterAll
@@ -191,7 +221,37 @@ class AppsTest {
   }
 
   @Test
+  fun `over HTTP, the API delivers the disclosures to the portal as its own client, and neither has Kafka`() {
+    assertThat(httpEnvironments["api:amd64"]).isEqualTo(mapOf(
+      "TOKEN_ISSUER" to url("ncpeh-idp"),
+      "REGISTER_URL" to "${url("ncpeh-sources")}/register/Patient",
+      "RECORD_URL" to "${url("ncpeh-sources")}/record/critical-information",
+      "MEDICATIONS_URL" to "${url("ncpeh-sources")}/medications/MedicationStatement",
+      "PORTAL_URL" to url("ncpeh-portal"),
+      "CLIENT_ID" to "ncpeh-api",
+      "CLIENT_KEY" to "api-key",
+    ))
+    assertThat(httpEnvironments["portal:amd64"]).isEqualTo(mapOf("TOKEN_ISSUER" to url("ncpeh-idp")))
+    assertThat(httpArgs.getValue("portal:amd64").functions().definitions()).isEmpty()
+    assertThat(httpArgs.getValue("api:amd64").database()!!.schema()).isEqualTo("ncpeh")
+  }
+
+  @Test
+  fun `the apps with a database share one database and one registry, each in a schema and role of its own`() {
+    val databases = listOf("idp:amd64", "api:amd64", "treatment:amd64", "portal:amd64")
+      .associateWith { args.getValue(it).database()!! }
+    assertThat(databases.mapValues { it.value.schema() to it.value.role() }).isEqualTo(mapOf(
+      "idp:amd64" to ("identity_provider" to "IdentityProvider"),
+      "api:amd64" to ("ncpeh" to "NcpehApi"),
+      "treatment:amd64" to ("ncpeh_treatment" to "NcpehTreatment"),
+      "portal:amd64" to ("ncpeh_portal" to "NcpehPortal"),
+    ))
+    assertThat(shared.keys).containsExactlyInAnyOrderElementsOf(databases.keys)
+    assertThat(shared.values).allSatisfy { assertThat(it).isEqualTo(databaseId to registryId) }
+  }
+
+  @Test
   fun `every app is alerted to the same addresses`() {
-    assertThat(args.values.map { it.alerts().emails() }).allSatisfy { assertThat(it).containsExactly("ops@example.com") }
+    assertThat((args.values + httpArgs.values).map { it.alerts().emails() }).allSatisfy { assertThat(it).containsExactly("ops@example.com") }
   }
 }

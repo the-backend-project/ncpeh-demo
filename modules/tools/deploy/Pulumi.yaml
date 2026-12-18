@@ -6,7 +6,7 @@
 # and configure a stack with bin/configure-azure.sh, which makes the keys and secrets below.
 
 name: ncpeh
-description: ncpeh-demo on Azure Functions, with the identity provider of the backend project and Event Hubs
+description: ncpeh-demo on Azure Functions, with the identity provider of the backend project
 runtime:
   name: java
   options:
@@ -61,6 +61,17 @@ config:
   ncpJwks:
     type: string
     description: The public JWK set of ncp-se, which it is registered with at the identity provider
+  disclosures:
+    type: string
+    default: http
+    description: How the disclosures go from the API to the portal, http, delivered by the API with an access token of its client ncpeh-api, or kafka, by an Event Hubs namespace, which has a fixed price
+  apiClientKey:
+    type: string
+    secret: true
+    description: The private key of ncpeh-api, the API's client, which it delivers the disclosures to the portal as with disclosures http
+  apiJwks:
+    type: string
+    description: The public JWK set of ncpeh-api, which it is registered with at the identity provider
   professionalOrganisation:
     type: string
     default: Karolinska University Hospital (demo)
@@ -72,7 +83,15 @@ config:
   databaseAutoPauseDelay:
     type: integer
     default: 60
-    description: Minutes without connections before a database pauses, at least 15, or -1 to never pause
+    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause. Azure fixes it at 15 for a free database (databaseUseFreeLimit).
+  databaseUseFreeLimit:
+    type: boolean
+    default: true
+    description: Whether the database uses the free Azure SQL Database offer, of which a subscription has ten. It pauses until the next month when the free limit is used up. Set only when the database is created.
+  databaseMaxSize:
+    type: integer
+    default: 0
+    description: Maximum size of the database in GB, which its storage is billed by, or 0 for Azure's default, 32 GB, which is also the most a free database may have
   alertEmails:
     type: array
     items:
@@ -86,4 +105,4 @@ config:
   deployerIp:
     type: string
     default: ""
-    description: Public IP address of the deploying machine, let through the database firewalls. Looked up by default.
+    description: Public IP address of the deploying machine, let through the database's firewall. Looked up by default.
