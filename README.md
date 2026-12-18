@@ -46,8 +46,10 @@ modules/apps/
   portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures of the API
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
 modules/tools/
-  diagrams/     ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
-  deploy/       ncpeh-deploy: the Pulumi program deploying the demo to Azure Functions, see Deploying to Azure
+  diagrams/     ncpeh-diagrams: draws the diagrams of the entity types below into docs/images, run by
+                bin/draw-diagrams.sh
+  deploy/       ncpeh-deploy: the Pulumi program deploying the demo to Azure Functions, see Deploying to Azure, which
+                also draws its deployment diagram
 ```
 
 The portal and the treatment app stand in for systems of their own: they don't depend on the domain, only on what the
@@ -253,8 +255,12 @@ memory, as its executable carries the FHIR model and packages of the validator. 
 give `docker build` its `Dockerfile`, from the repository root:
 `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
 
-The identity provider's image is pinned by digest in `compose.yaml`, which `bin/generate-keys.sh` reads too. It is built
-for `linux/amd64` only, so on an arm64 machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
+The identity provider's image is the one the release of the backend project of `backend.version` published, pinned by
+digest in `compose.yaml`, which `bin/generate-keys.sh` and `bin/configure-azure.sh` read too, and as the default of
+`identityProviderImage` in `modules/tools/deploy/Pulumi.yaml` and in the deploy module's `Settings.kt`. When raising
+`backend.version`, raise it in those three places, with the digest of the index that `docker buildx imagetools inspect
+ghcr.io/the-backend-project/identity-provider-api:<version>` prints. It is built for `linux/amd64` only, so on an arm64
+machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
 
 CI builds each image in a job of its own, in quick build mode (`-Ob`), and a last job runs them together and checks them
 with `bin/check-compose.sh`. The jars are byte for byte the same from one build to the next, as the POM sets
@@ -300,16 +306,17 @@ Read deploy-azure's README for what it deploys for each app, and how.
 
 ![The deployment to Azure](docs/images/deployment.svg)
 
-The diagram is a UML deployment diagram. Each app in Azure is a function app, and each, like the database's server, is
-in a resource group of its own. Nothing is in a virtual network: the apps are reached at the public URLs of their
-function apps, also by each other, and the database at the public endpoint of its server, which its firewall lets Azure
-services and the deploying machine through, with Microsoft Entra authentication only, as deploy-azure's
-[Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With `disclosures` set to
-`kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
-portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, and,
-for an app with a database, its migrate admin process in Container Instances, with the container registry it is run
-from, which deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed)
-describes; and Azure Resource Manager, which the deploying machine creates them all through.
+The diagram is a UML deployment diagram. Each app in Azure is a function app, and each, like the database's server and
+the container registry, is in a resource group of its own. Nothing is in a virtual network: the apps are reached at the
+public URLs of their function apps, also by each other, and the database at the public endpoint of its server, which its
+firewall lets Azure services and the deploying machine through, with Microsoft Entra authentication only, as
+deploy-azure's [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With
+`disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path
+from the API to the portal. Left out of the diagram: each app's storage account, managed identities, Application
+Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, which is run
+from the container registry, as deploy-azure's [What is
+deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
+which the deploying machine creates them all through.
 
 What goes over the HTTPS paths:
 
@@ -323,9 +330,19 @@ What goes over the HTTPS paths:
   stands in for, would look up their access log with a token of the client `citizen-portal`.
 - The deploying machine registers `ncp-se` and `ncpeh-api` at the identity provider, with `compose/register-clients.sh`.
 
-The diagram is drawn by `bin/draw-diagrams.sh` from `modules/tools/diagrams/src/main/plantuml/deployment.puml`, with
-Microsoft's [Azure architecture icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in
-architecture diagrams and documentation. Draw it again after changing the deployment.
+The path from the identity provider to the treatment app is drawn because it is given the treatment app's URL, but it
+only redirects the browser there, as the redirect URI of the client `treatment`: it doesn't connect.
+
+The diagram is drawn from the Pulumi program itself, with deploy-azure's
+[`DeploymentDiagram`](https://github.com/the-backend-project/deploy-azure#the-deployment-diagram), so it can't drift
+from what is deployed. `bin/draw-diagrams.sh` runs the program's mode `diagram`, with the configuration of the stack
+selected in `modules/tools/deploy`, or of the stack named in `DEPLOY_STACK`, under Pulumi's mocks: it creates nothing in
+Azure, and needs no Docker, but it reads the configuration with `pulumi config --show-secrets`, so it needs the stack's
+secrets provider, such as `PULUMI_CONFIG_PASSPHRASE`. The diagram above is of a stack with the defaults, delivering the
+disclosures over HTTP. The nodes outside Azure are given in `Deploy.kt`, and `DeployTest` checks that their paths reach
+the apps and the database. The icons are Microsoft's [Azure architecture
+icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in architecture diagrams and
+documentation. Draw it again after changing the deployment.
 
 | App | Schema of the database | Is given the URL of | Disclosures |
 |---|---|---|---|
@@ -352,32 +369,32 @@ create Azure SQL servers. From the repository root:
 
 ```shell
 mvn package -DskipTests
-bin/build-azure-images.sh                         # the images, for linux/amd64
+bin/build-azure-images.sh                         # the images of the processes, for linux/amd64
 bin/configure-azure.sh demo                       # a stack named demo in swedencentral, with its keys and secrets
 pulumi --cwd modules/tools/deploy --stack demo up
 ```
 
-`bin/build-azure-images.sh` builds the images for `linux/amd64`, which Azure Functions runs, tagged `amd64`. On an arm64
-machine, such as a Mac with Apple Silicon, they are built under emulation, which takes long, the API's in particular:
-building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what `bin/generate-keys.sh` makes for Compose,
-the signing keys of the identity provider and the keys of `ncp-se` and `ncpeh-api`, and the secrets: of the bootstrap
-client, of the identity provider at the eID stub, and of the clients `treatment` and `citizen-portal`, which the
-identity provider imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets
-encrypted, and only those missing are made when it is run again. Each app is given its secrets through a Key Vault of
-its own, which its app settings refer to.
+`bin/build-azure-images.sh` builds the images of the four processes for `linux/amd64`, which Azure Functions runs,
+tagged `amd64`. The identity provider's isn't built: the deployment pulls the one of `compose.yaml` (see
+[Running](#running)). On an arm64 machine, such as a Mac with Apple Silicon, they are built under emulation, which takes
+long, the API's in particular: building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what
+`bin/generate-keys.sh` makes for Compose, the signing keys of the identity provider and the keys of `ncp-se` and
+`ncpeh-api`, and the secrets: of the bootstrap client, of the identity provider at the eID stub, and of the clients
+`treatment` and `citizen-portal`, which the identity provider imports with their BCrypt hashes. They are kept in the
+stack's configuration, the keys and secrets encrypted, and only those missing are made when it is run again. Each app is
+given its secrets through a Key Vault of its own, which its app settings refer to.
 
 To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
 configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
 a tag can be pushed again. The deployment pulls an image for `linux/amd64` if it isn't in the local Docker engine, also
-on an arm64 machine. The identity provider's image is still built by `bin/build-azure-images.sh`, or taken from a
-release of the backend project that publishes it, `ghcr.io/the-backend-project/identity-provider-api`.
+on an arm64 machine.
 
 ```shell
 pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
 ```
 
-and likewise `sourcesImage`, `portalImage`, `treatmentImage` and `identityProviderImage`. Setting an image of another
-digest and running `pulumi up` again redeploys that app, and migrates its database if it has one.
+and likewise `sourcesImage`, `portalImage` and `treatmentImage`. Setting an image of another digest and running
+`pulumi up` again redeploys that app, and migrates its database if it has one.
 
 Then sign in as a doctor at the treatment app, `pulumi --cwd modules/tools/deploy --stack demo stack output
 treatmentUrl`, or ask for a summary as `ncp-se`:
@@ -394,7 +411,8 @@ one of its own, gets the shared ones at the next `pulumi up`, which deletes the 
 
 | Key | Default | Description |
 |---|---|---|
-| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | The images of the processes, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
+| `identityProviderImage` | The one of `compose.yaml` | The image of the identity provider, for `linux/amd64`, by default the one the release of the backend project of `backend.version` published, pinned by digest |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
 | `databaseAutoPauseDelay` | Azure's, 60 | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Not for a free database, whose delay Azure fixes at 60 minutes: deploy-azure refuses the stack if it is set with `databaseUseFreeLimit`. |
 | `databaseUseFreeLimit` | `true` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has ten. Only a database being made can be made free, so changing it on a deployed stack may fail, or take a new database. See [Costs](#costs). |

@@ -15,23 +15,23 @@ config:
   apiImage:
     type: string
     default: ncpeh-api:amd64
-    description: Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from
+    description: 'Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from'
   sourcesImage:
     type: string
     default: ncpeh-sources:amd64
-    description: Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from
+    description: 'Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from'
   portalImage:
     type: string
     default: ncpeh-portal:amd64
-    description: Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from
+    description: 'Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from'
   treatmentImage:
     type: string
     default: ncpeh-treatment:amd64
-    description: Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from
+    description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from'
   identityProviderImage:
     type: string
-    default: ncpeh-identity-provider:amd64
-    description: Image of the identity provider of the backend project, for linux/amd64: local, or in a registry, which the deployment pulls it from
+    default: ghcr.io/the-backend-project/identity-provider-api:0.6.0@sha256:ca75c3365952dd32f41cf635182dab7403831173d711c79441119d6c95433047
+    description: 'Image of the identity provider of the backend project, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the one of compose.yaml, published by the release of the backend project of backend.version.'
   signingKeys:
     type: string
     secret: true

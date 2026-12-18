@@ -1,10 +1,10 @@
 #!/bin/sh
 # Configures a stack of the deployment to Azure (modules/tools/deploy), creating it if it doesn't exist: the region, and
 # the keys and secrets of the demo, which bin/generate-keys.sh makes for compose.yaml. A setting the stack has already
-# is kept, so running it again only adds what is missing. Run from the repository root after `mvn package` and
-# bin/build-azure-images.sh, as it makes the signing keys of the identity provider with its image, the keys of ncp-se and
-# of the API's client ncpeh-api with bin/NcpClient.java and the libraries of the API, and the hashes of the clients'
-# secrets with the deployment's jar. See "Deploying to Azure" in the README.
+# is kept, so running it again only adds what is missing. Run from the repository root after `mvn package`, as it makes
+# the signing keys of the identity provider with its image, the stack's identityProviderImage or else the one of
+# compose.yaml, the keys of ncp-se and of the API's client ncpeh-api with bin/NcpClient.java and the libraries of the
+# API, and the hashes of the clients' secrets with the deployment's jar. See "Deploying to Azure" in the README.
 #
 #   bin/configure-azure.sh <stack> [region]
 #
@@ -35,7 +35,9 @@ command pulumi --cwd modules/tools/deploy stack select --create "$stack"
 has azure-native:location || pulumi config set azure-native:location "$region"
 
 if ! has signingKeys; then
-  docker run --rm --platform linux/amd64 "${IDENTITY_PROVIDER_IMAGE:-ncpeh-identity-provider:amd64}" generate-key \
+  image=$(pulumi config get identityProviderImage 2> /dev/null \
+    || sed -n 's/^x-identity-provider-image: &identity-provider-image //p' compose.yaml)
+  docker run --rm --platform linux/amd64 "$image" generate-key \
     | tr -d '\n' | secret signingKeys
 fi
 for name in bootstrapClientSecret eidClientSecret; do

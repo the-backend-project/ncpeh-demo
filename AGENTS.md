@@ -13,8 +13,10 @@ where they apply here. In particular:
   treatment app, in a module of its own with its `Dockerfile`. The portal and the treatment app stand in for systems
   of their own, so they don't depend on `domain`.
 - Run `mvn verify` before opening a pull request. The tests need SQL Server on port 11433 (`bin/start-mssql.sh`) and
-  Kafka on port 19092 (`bin/start-kafka.sh`). In a Docker sandbox they run on the host: don't start them, ask the user
-  to if the tests can't connect.
+  Kafka on port 19092 (`bin/start-kafka.sh`). In a Docker sandbox they run in the sandbox's own Docker, not on the
+  host: if the tests can't connect, start them there with the scripts. They share the sandbox's memory with the builds,
+  so a native image build at the same time can stop them (see
+  [the-backend-project/agents#19](https://github.com/the-backend-project/agents/issues/19)).
 - After adding or upgrading a dependency or plugin, record the checksums and sort `.mvn/checksums/checksums.sha256`
   with `LC_ALL=C sort`, as the backend project does. The FHIR packages the validator loads are downloaded by the
   build, with their SHA-256 in `modules/apps/ncpeh/domain/pom.xml`.
