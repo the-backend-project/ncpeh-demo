@@ -28,6 +28,8 @@
     <deploy-azure.version>0.6.0</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
     <hapi-fhir.version>9.0.1</hapi-fhir.version>
+    <!-- The one diagram of the backend project brings, which draws the deployment diagram too -->
+    <plantuml.version>1.2026.10</plantuml.version>
     <!-- The GraalVM of the Dockerfiles, whose SDK the Feature of the domain is built against -->
     <graalvm.version>25.5.5.0.3</graalvm.version>
     <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
@@ -110,6 +112,11 @@
         <groupId>com.github.thxmasj.backend</groupId>
         <artifactId>diagram</artifactId>
         <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>net.sourceforge.plantuml</groupId>
+        <artifactId>plantuml-mit</artifactId>
+        <version>${plantuml.version}</version>
       </dependency>
       <dependency>
         <groupId>com.github.thxmasj.backend</groupId>

@@ -1,0 +1,49 @@
+' The deployment to Azure, drawn by bin/draw-diagrams.sh into docs/images/deployment.svg, with styles for a dark theme.
+' The icons in azure/ are Microsoft's Azure architecture icons, V25, from
+' https://learn.microsoft.com/azure/architecture/icons/, whose terms permit their use in architecture diagrams and
+' documentation, unchanged.
+@startuml
+top to bottom direction
+skinparam defaultFontName sans-serif
+skinparam defaultTextAlignment center
+skinparam shadowing false
+skinparam backgroundColor transparent
+skinparam rectangle {
+  RoundCorner 8
+  BackgroundColor transparent
+  BorderColor #8A8A8A
+}
+skinparam ArrowColor #666666
+hide stereotype
+
+rectangle "Health professional abroad" as professional
+rectangle "Contact point of another country" as ncp
+rectangle "Citizen, through a portal\nof their own country" as citizen
+
+rectangle "Azure" as azure {
+  rectangle "<img:azure/Function-Apps.svg{scale=2}>\n**Treatment app**\nncpeh-treatment" as treatment
+  rectangle "<img:azure/Function-Apps.svg{scale=2}>\n**Identity provider**\nncpeh-idp" as idp
+  rectangle "<img:azure/Function-Apps.svg{scale=2}>\n**API**\nncpeh-api" as api
+  rectangle "<img:azure/Function-Apps.svg{scale=2}>\n**Stubs**\nncpeh-sources\nnational services, eID" as sources
+  rectangle "<img:azure/Function-Apps.svg{scale=2}>\n**Citizen portal**\nncpeh-portal" as portal
+  rectangle "<img:azure/SQL-Database.svg{scale=2}>\n**Azure SQL**\na schema for each app" as db
+}
+
+professional --> treatment
+ncp --> idp : token, DPoP
+ncp --> api : summaries
+citizen --> idp : token, as citizen-portal
+citizen --> portal : access logs
+treatment --> idp : signs doctors in,\ntoken as ncp-se, DPoP
+treatment --> api : summaries
+idp --> sources : signs doctors in
+api --> idp : keys,\ntoken as ncpeh-api
+api --> sources : national services
+api --> portal : disclosures,\nHTTP outbox
+portal --> idp : keys
+' The apps' connections to the database, lighter than their calls
+treatment .[#AAAAAA]. db
+idp .[#AAAAAA]. db
+api .[#AAAAAA]. db
+portal .[#AAAAAA]. db
+@enduml

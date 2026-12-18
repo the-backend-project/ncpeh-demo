@@ -198,7 +198,7 @@ bin/start-kafka.sh   # Kafka on port 19092, for the tests
 mvn verify
 ```
 
-After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`.
+After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`.
 
 HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
 carries it. `FhirModelFeature` registers the FHIR R4 and R5 model for reflection when the image is built, all of it,
@@ -298,50 +298,20 @@ they go through [Event Hubs](https://learn.microsoft.com/azure/event-hubs/azure-
 which speaks Kafka: the API publishes them with the Kafka outbox, as in Compose, and the portal's Functions host
 consumes them with a Kafka trigger. Read deploy-azure's README for what it deploys for each app, and how.
 
-```mermaid
-flowchart TB
-  professional(["Health professional abroad"])
-  ncp(["Contact point of another country"])
-  citizen(["Citizen, through a portal of their own country"])
-
-  subgraph azure["Azure"]
-    treatment["Treatment app<br/>ncpeh-treatment"]
-    idp["Identity provider<br/>ncpeh-idp"]
-    api["API<br/>ncpeh-api"]
-    sources["Stubs<br/>ncpeh-sources<br/>national services, eID"]
-    portal["Citizen portal<br/>ncpeh-portal"]
-    db[("Azure SQL<br/>a schema for each app")]
-    vaults@{ shape: st-rect, label: "Key Vaults<br/>one for each app,<br/>with its secrets" }
-  end
-
-  professional --> treatment
-  ncp -- "token, DPoP" --> idp
-  ncp -- "summaries" --> api
-  citizen -- "token, as citizen-portal" --> idp
-  citizen -- "access logs" --> portal
-  treatment -- "signs doctors in,<br/>token as ncp-se, DPoP" --> idp
-  treatment -- "summaries" --> api
-  idp -- "signs doctors in" --> sources
-  api -- "keys,<br/>token as ncpeh-api" --> idp
-  api -- "national services" --> sources
-  api -- "disclosures,<br/>HTTP outbox" --> portal
-  portal -- "keys" --> idp
-  treatment --- db
-  idp --- db
-  api --- db
-  portal --- db
-  api ~~~ vaults
-```
+![The deployment to Azure](docs/images/deployment.svg)
 
 Each app in Azure is a function app on the Flex Consumption plan, and each, like the database, is in a resource group of
 its own. With `disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place
-of the arrow from the API to the portal. Each app reads its secrets from its own Key Vault, which the stack of Key Vaults
-stands for, without an arrow from each app. Left out of the diagram: each app's storage account, Application Insights
-and alerts, and, for an app with a database, its migrate admin process in Container Instances, with the
+of the arrow from the API to the portal. Left out of the diagram: each app's storage account, Key Vault, Application
+Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, with the
 container registry it is run from, which deploy-azure's [What is
 deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and the deploying machine,
 which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's portal: the portal of
 their country, which it stands in for, would look up their access log with a token of the client `citizen-portal`.
+
+The diagram is drawn by `bin/draw-diagrams.sh` from `modules/tools/diagrams/src/main/plantuml/deployment.puml`, with
+Microsoft's [Azure architecture icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in
+architecture diagrams and documentation. Draw it again after changing the deployment.
 
 | App | Schema of the database | Is given the URL of | Disclosures |
 |---|---|---|---|
