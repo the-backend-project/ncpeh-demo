@@ -396,7 +396,7 @@ one of its own, gets the shared ones at the next `pulumi up`, which deletes the 
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
-| `databaseAutoPauseDelay` | `60` | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Azure fixes it at 15 for a free database. |
+| `databaseAutoPauseDelay` | Azure's, 60 | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Not for a free database, whose delay Azure fixes at 60 minutes: deploy-azure refuses the stack if it is set with `databaseUseFreeLimit`. |
 | `databaseUseFreeLimit` | `true` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has ten. Only a database being made can be made free, so changing it on a deployed stack may fail, or take a new database. See [Costs](#costs). |
 | `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB, which is also the most a free database may have |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
@@ -433,8 +433,8 @@ Unused or used, it costs around $5 to $8 a month, most of it the registry, and $
 
 The free offer gives the database 100,000 vCore-seconds of compute a month, 32 GB of data and 32 GB of backups, and
 resets at the start of each calendar month. A database that is up is billed for at least half a vCore, so the
-vCore-seconds last some 55 hours of it being up. It pauses 15 minutes after its last connection, which Azure fixes for a
-free database, so a session of half an hour takes some 45 minutes of it. Deploying takes some too, as the migrate admin
+vCore-seconds last some 55 hours of it being up. It pauses 60 minutes after its last connection, which Azure fixes for a
+free database, so a session of half an hour takes some 90 minutes of it. Deploying takes some too, as the migrate admin
 processes connect. When the vCore-seconds are used up, the database pauses until the next month, and the demo with it,
 as every app but the stubs keeps its state there. A subscription has ten free databases, and the region of its first one
 is that of all of them. The free offer has no SLA, keeps the backups for seven days, and can only be given to a database
@@ -449,12 +449,9 @@ The deployment has not run in Azure yet. What may need attention when it does:
 
 - **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
   validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
-  a minute. The first requests may then fail or time out. A free database pauses after 15 minutes without connections.
+  a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
   compute.
-- **The free database's pause delay.** deploy-azure gives the database the pause delay of `databaseAutoPauseDelay`,
-  also when it is free, which Azure fixes at 15 minutes. Whether Azure ignores it or refuses the database hasn't been
-  tried.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
