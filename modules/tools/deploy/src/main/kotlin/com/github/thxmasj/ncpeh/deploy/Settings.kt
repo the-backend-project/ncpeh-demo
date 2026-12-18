@@ -15,6 +15,10 @@ import com.pulumi.core.TypeShape
 ///                                which the identity provider imports
 /// @param citizenPortalClientSecretHash the BCrypt hash of the secret of the client which looks up the access logs
 /// @param database                the settings of the database the apps share
+/// @param disclosures             how the disclosures go from the API to the portal: `http`, or `kafka` by Event Hubs
+/// @param apiClientKey            the private key of the client the API delivers the disclosures to the portal as, over
+///                                HTTP, or null if they go by Event Hubs
+/// @param apiJwks                 the public JWK set of that client, which it is registered with, or null
 /// @param deployerIp              the address of the deploying machine, or null to look it up
 /// @param alertEmails             who is notified of the alerts on events
 /// @param alertFrequency          minutes between the evaluations of the alerts, or null for the default
@@ -31,17 +35,30 @@ internal data class Settings(
   val professionalOrganisation: String,
   val apiInstanceMemory: Int,
   val database: SqlDatabaseArgs,
+  val disclosures: String,
+  val apiClientKey: Output<String>?,
+  val apiJwks: String?,
   val deployerIp: String?,
   val alertEmails: List<String>,
   val alertFrequency: Int?,
 ) {
+
+  /// The value of a setting the stack needs, which fails if it isn't set
+  fun <T> required(value: T?, key: String): T =
+    value ?: throw IllegalArgumentException("The stack setting $key is required with disclosures $disclosures")
 
   data class Images(val api: String, val sources: String, val portal: String, val treatment: String, val identityProvider: String)
 
   companion object {
 
     /// The settings of the stack, with the defaults of `Pulumi.yaml` for those it doesn't have
-    fun of(config: Config) = Settings(
+    fun of(config: Config): Settings {
+      val disclosures = config.get("disclosures").orElse("http")
+      require(disclosures == "http" || disclosures == "kafka") { "The stack setting disclosures is http or kafka, not $disclosures" }
+      return of(config, disclosures)
+    }
+
+    private fun of(config: Config, disclosures: String) = Settings(
       images = Images(
         api = config.get("apiImage").orElse("ncpeh-api:amd64"),
         sources = config.get("sourcesImage").orElse("ncpeh-sources:amd64"),
@@ -60,6 +77,10 @@ internal data class Settings(
       professionalOrganisation = config.get("professionalOrganisation").orElse("Karolinska University Hospital (demo)"),
       apiInstanceMemory = config.getInteger("apiInstanceMemory").orElse(4096),
       database = database(config),
+      disclosures = disclosures,
+      // Only the API's client delivering the disclosures over HTTP needs them
+      apiClientKey = if (disclosures == "http") config.requireSecret("apiClientKey") else null,
+      apiJwks = if (disclosures == "http") config.require("apiJwks") else null,
       deployerIp = config.get("deployerIp").filter { it.isNotBlank() }.orElse(null),
       alertEmails = config.getObject("alertEmails", TypeShape.list(String::class.java)).orElse(listOf()),
       alertFrequency = config.getInteger("alertFrequency").orElse(null),

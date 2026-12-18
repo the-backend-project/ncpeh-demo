@@ -60,14 +60,19 @@ import org.hl7.fhir.r4.model.Patient
 /// at-most-once outbox request with a short timeout, as a doctor is waiting. A national service which fails doesn't
 /// fail the summary: its sections say that the information is unavailable. Once both have settled, in whichever
 /// session comes last, the summary is assembled, validated and disclosed: the request, which waits for its answer
-/// meanwhile, is answered with it, and the disclosure is published to Kafka.
+/// meanwhile, is answered with it, and the disclosure is published to Kafka, or delivered to the citizen portal over
+/// HTTP, as the [Publication] says. Delivered over HTTP, the request is told when the portal has taken it:
+///
+/// ```
+/// Disclosed --Disclosure delivered--> Disclosed
+/// ```
 ///
 /// The replies of the national services are kept in the events of the request, which the summary is assembled from,
 /// and masked in those of the outbox requests, which would only repeat them.
 class PatientSummaries(
   services: NationalServices,
   private val validator: SummaryValidator?,
-  publication: Publication,
+  private val publication: Publication,
 ) {
 
   /// The national services and the HTTP client they are asked with
@@ -82,9 +87,19 @@ class PatientSummaries(
     val client: HttpClient?,
   )
 
-  /// Where disclosures are published
-  @JvmRecord
-  data class Publication(val producer: KafkaOutboxProducer, val topic: String)
+  /// How disclosures reach the citizen portal, both at least once, with the id of the request as their message id
+  sealed interface Publication {
+
+    /// Published to a topic of Kafka, which the portal consumes
+    @JvmRecord
+    data class Kafka(val producer: KafkaOutboxProducer, val topic: String) : Publication
+
+    /// Delivered to the portal by `PUT {portal}/disclosures/{request}`, with the HTTP client, which authenticates to it
+    ///
+    /// @param portal the URL of the portal
+    @JvmRecord
+    data class Http(val portal: URI, val client: HttpClient?) : Publication
+  }
 
   /// The states of a request, whose names Kotlin enums can't give [State], as their `name` is a property
   object States {
@@ -100,8 +115,8 @@ class PatientSummaries(
   private val register: AtMostOnceDispatcher<String, HttpRequest<Void>>
   private val record: AtMostOnceDispatcher<String, HttpRequest<Void>>
   private val medications: AtMostOnceDispatcher<String, HttpRequest<Void>>
-  private val publications: AtLeastOnce<KafkaRecord<DisclosureNotice>>
-  private val topic = publication.topic
+  private val publications: AtLeastOnce<KafkaRecord<DisclosureNotice>>?
+  private val deliveries: AtLeastOnce<HttpRequest<DisclosureNotice>>?
 
   init {
     val registerRequest = HttpOutbox.atMostOnce()
@@ -132,11 +147,32 @@ class PatientSummaries(
     medications = AtMostOnceDispatcher.of(source(services, Source.MedicationList, UUID.fromString("54843df2-f46e-4657-92bb-bdf95987bf79"))) { identifier: String ->
       get(services.medications, "MedicationStatement", identifier)
     }
-    publications = KafkaOutbox.atLeastOnce(DataType.json(DisclosureNotice::class.java))
-      .producer(publication.producer)
-      .isAttemptAvailable { retry -> retry.now().isBefore(retry.enqueueTime().plusDays(1)) }
-      .backoffAlgorithm { retry -> Duration.ofSeconds(minOf(300L, 1L shl minOf(retry.attemptNumber(), 8L).toInt())) }
-      .build("Disclosure publication", UUID.fromString("c5930a51-17b6-47cf-8d87-bbd7c0b6ae14"))
+    publications = (publication as? Publication.Kafka)?.let { kafka ->
+      KafkaOutbox.atLeastOnce(DataType.json(DisclosureNotice::class.java))
+        .producer(kafka.producer)
+        .isAttemptAvailable(::isAttemptAvailable)
+        .backoffAlgorithm(::backoff)
+        .build("Disclosure publication", UUID.fromString("c5930a51-17b6-47cf-8d87-bbd7c0b6ae14"))
+    }
+    // A response of 5xx, or a token the portal doesn't take yet, e.g. before it has fetched the identity provider's
+    // keys, may be answered otherwise next time, while the portal takes a request sent again as the first one
+    deliveries = (publication as? Publication.Http)?.let { http ->
+      HttpOutbox.atLeastOnce()
+        .requestPayloadType(DataType.json(DisclosureNotice::class.java))
+        .responsePayloadType(DataType.none())
+        .forwarder(http.client)
+        .inflightTimeout(Duration.ofSeconds(30))
+        .processType(entityType)
+        .contentParser { _ -> Validated.valid(null) }
+        .onSuccess(DisclosureDelivered)
+        .isAccepted { r -> r.statusCode() in 200..299 }
+        .isFailureTransient { r -> r.statusCode() >= 500 || r.statusCode() == 401 || r.statusCode() == 429 }
+        .isRejectedByInvalidResponse { d -> d.t1().statusCode() !in 200..299 }
+        .isFailureByInvalidResponseTransient { d -> d.t1().statusCode() >= 500 }
+        .isAttemptAvailable(::isAttemptAvailable)
+        .backoffAlgorithm(::backoff)
+        .build("Disclosure delivery", UUID.fromString("0d6f4f9e-3a51-4d0b-9a4b-2f7c1e8d5b36"))
+    }
   }
 
   /// The outbox request asking a national service of the summary, whose outcome is told the request by
@@ -197,7 +233,7 @@ class PatientSummaries(
           .`when` { it.unavailable.isNotEmpty() }.then(partiallyDisclosed) { it }
           .otherwise(disclosed) { it },
       ),
-      States.Disclosed to listOf(),
+      States.Disclosed to listOfNotNull(deliveries?.let { delivered() }),
       States.Refused to listOf(),
       States.Failed to listOf(),
     )
@@ -243,16 +279,28 @@ class PatientSummaries(
       .output { it }
 
   /// The summary disclosed, whole or with sections whose national service was unavailable: the request is answered
-  /// with it, and the disclosure published
-  private fun disclosed(eventType: EventType<Collected, Disclosure>): TransitionModel<Collected, Disclosure> =
-    onEvent(eventType).to(States.Disclosed)
+  /// with it, and the disclosure published or delivered
+  private fun disclosed(eventType: EventType<Collected, Disclosure>): TransitionModel<Collected, Disclosure> {
+    val answered = onEvent(eventType).to(States.Disclosed)
       .severity(if (eventType == PartialSummaryDisclosed) Severity.Warning else Severity.Info)
       .assemble { c -> tuple(c.input(), notice(c.log().one(IdentificationRequested), c.log().entityId(), c.timestamp(), c.input()), DispatchContext.of(c)) }
       .trigger(SummaryAnswered).with { d -> d.t1().assembled!!.json }
       .on(Request).identifiedBy(entityIdFromSession())
-      .trigger(publications.requestDispatched()).with { d -> byPatient(KafkaOutbox.record(topic, d.t1().t3(), d.t1().t2())) }
-      .on(publications).identifiedBy(newEntityId())
-      .output { d -> d.t1().t1().t1().let { Disclosure(it.reply, it.document, it.assembled!!.sections, it.unavailable) } }
+    return when (val p = publication) {
+      is Publication.Kafka -> answered
+        .trigger(publications!!.requestDispatched()).with { d -> byPatient(KafkaOutbox.record(p.topic, d.t1().t3(), d.t1().t2())) }
+        .on(publications).identifiedBy(newEntityId())
+        .output { d -> d.t1().t1().t1().let { Disclosure(it.reply, it.document, it.assembled!!.sections, it.unavailable) } }
+      is Publication.Http -> answered
+        .trigger(deliveries!!.requestDispatched()).with { d -> put(p.portal, d.t1().t2()) }
+        .on(deliveries).identifiedBy(newEntityId())
+        .output { d -> d.t1().t1().t1().let { Disclosure(it.reply, it.document, it.assembled!!.sections, it.unavailable) } }
+    }
+  }
+
+  /// The portal has taken the disclosure delivered to it
+  private fun delivered(): TransitionModel<Void, Void> =
+    onEvent(DisclosureDelivered).toSelf().output()
 
   /// A summary which isn't valid against the profiles, which is not disclosed, but answered with 500 and the errors
   private fun invalid(): TransitionModel<Collected, Invalidity> =
@@ -364,6 +412,11 @@ class PatientSummaries(
       DataType.json(Collected::class.java),
       DataType.json(Disclosure::class.java),
     )
+    /// The disclosure delivered to the portal over HTTP, which it has taken
+    internal val DisclosureDelivered: EventType<Void, Void> = EventType.of(
+      "Disclosure delivered",
+      UUID.fromString("e2b8a3c4-7d19-4f0e-8c6a-5b1d9e3f7a20"),
+    )
     internal val SummaryInvalid: EventType<Collected, Invalidity> = EventType.of(
       "Summary invalid",
       UUID.fromString("cc99e0a8-2df8-4885-a896-c6153e361484"),
@@ -417,6 +470,20 @@ class PatientSummaries(
     private fun optedOut(patient: String): Boolean =
       fhir.newJsonParser().parseResource(Patient::class.java, patient).getExtensionByUrl(OPT_OUT_EXTENSION)
         ?.value.let { it is BooleanType && it.booleanValue() }
+
+    private fun isAttemptAvailable(retry: AtLeastOnce.RetryContext) = retry.now().isBefore(retry.enqueueTime().plusDays(1))
+
+    private fun backoff(retry: AtLeastOnce.RetryContext): Duration =
+      Duration.ofSeconds(minOf(300L, 1L shl minOf(retry.attemptNumber(), 8L).toInt()))
+
+    /// The delivery of a disclosure to the portal, by its request's id, which the portal deduplicates it on
+    private fun put(portal: URI, notice: DisclosureNotice): HttpRequest<DisclosureNotice> =
+      HttpRequest.create(
+        Method.PUT,
+        URI.create("${portal.toString().trimEnd('/')}/disclosures/${notice.request}"),
+        Headers.of("Content-Type", "application/json"),
+        notice,
+      )
 
     /// The record of a disclosure, with the patient as its key rather than the request, so that the disclosures of a
     /// patient are on the same partition, and a consumer gets them in order

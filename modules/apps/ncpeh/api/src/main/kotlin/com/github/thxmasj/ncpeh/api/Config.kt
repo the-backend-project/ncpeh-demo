@@ -11,7 +11,11 @@ import java.time.Duration
 /// @param issuer      the identity provider issuing their access tokens
 /// @param keys        where the identity provider publishes the keys of the tokens
 /// @param audience    the audience the tokens must have, or null for any
-/// @param kafka       the properties of the Kafka producer publishing the disclosures, e.g. `bootstrap.servers`
+/// @param kafka       the properties of the Kafka producer publishing the disclosures, e.g. `bootstrap.servers`, or
+///                    none to deliver them to the portal over HTTP
+/// @param portal      the URL of the citizen portal, which the disclosures are delivered to over HTTP without Kafka
+/// @param clientId    the client the API gets access tokens for the portal as, at the identity provider
+/// @param clientKey   the private key of the client as a JWK, which it authenticates with (`private_key_jwt`)
 internal data class Config(
   val port: Int,
   val database: DatabaseClient.Config,
@@ -27,6 +31,9 @@ internal data class Config(
   val sourceTimeout: Duration,
   val kafka: Map<String, String>,
   val topic: String,
+  val portal: URI?,
+  val clientId: String,
+  val clientKey: String?,
 ) {
 
   /// The value of a setting serving needs, which fails if it isn't set
@@ -54,6 +61,9 @@ internal data class Config(
         kafka = env.filterKeys { it.startsWith("KAFKA_") && it != "KAFKA_TOPIC" }
           .mapKeys { it.key.removePrefix("KAFKA_").lowercase().replace('_', '.') },
         topic = env.getOrDefault("KAFKA_TOPIC", "ncpeh.disclosures"),
+        portal = env["PORTAL_URL"]?.takeIf { it.isNotBlank() }?.let(URI::create),
+        clientId = env.getOrDefault("CLIENT_ID", "ncpeh-api"),
+        clientKey = env["CLIENT_KEY"]?.takeIf { it.isNotBlank() },
       )
     }
   }

@@ -2,9 +2,9 @@
 # Configures a stack of the deployment to Azure (modules/tools/deploy), creating it if it doesn't exist: the region, and
 # the keys and secrets of the demo, which bin/generate-keys.sh makes for compose.yaml. A setting the stack has already
 # is kept, so running it again only adds what is missing. Run from the repository root after `mvn package` and
-# bin/build-azure-images.sh, as it makes the signing keys of the identity provider with its image, the key of ncp-se
-# with bin/NcpClient.java and the libraries of the API, and the hashes of the clients' secrets with the deployment's
-# jar. See "Deploying to Azure" in the README.
+# bin/build-azure-images.sh, as it makes the signing keys of the identity provider with its image, the keys of ncp-se and
+# of the API's client ncpeh-api with bin/NcpClient.java and the libraries of the API, and the hashes of the clients'
+# secrets with the deployment's jar. See "Deploying to Azure" in the README.
 #
 #   bin/configure-azure.sh <stack> [region]
 #
@@ -51,10 +51,14 @@ for client in treatment citizenPortal; do
   fi
 done
 
-if ! has ncpClientKey; then
-  keys=$(java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java generate-key)
-  echo "$keys" | sed -n 1p | tr -d '\n' | secret ncpClientKey
-  pulumi config set --plaintext ncpJwks "$(echo "$keys" | sed -n 2p)"
-fi
+# The clients of private_key_jwt, which the deployment registers with their public keys: ncp-se, and ncpeh-api, which
+# the API delivers the disclosures to the portal as
+for client in ncp api; do
+  if ! has "${client}ClientKey"; then
+    keys=$(java -cp 'modules/apps/ncpeh/api/target/lib/*' bin/NcpClient.java generate-key)
+    echo "$keys" | sed -n 1p | tr -d '\n' | secret "${client}ClientKey"
+    pulumi config set --plaintext "${client}Jwks" "$(echo "$keys" | sed -n 2p)"
+  fi
+done
 
 echo "Stack $stack is configured. Deploy it with: pulumi --cwd modules/tools/deploy --stack $stack up"

@@ -47,6 +47,11 @@ internal data class Report(val patient: String, val disclosures: List<Disclosure
 /// Begin --Disclosure logged--> Open --Disclosure logged--> Open
 /// ```
 ///
+/// A disclosure comes from Kafka, consumed by the portal or delivered by the Functions host, or over HTTP, delivered by
+/// the contact point. Either way it is logged by `Disclosure logged`, and only the inbox it is answered on differs: a
+/// disclosure delivered over HTTP comes as `Disclosure received`, which is not stored, and chooses the transition
+/// answering it.
+///
 /// A log is found by the patient's identifier, which it claims as an id when it is created. The disclosures of a
 /// patient are on the same partition, as the contact point publishes them with the patient as their key, and are
 /// logged in order. Should two logs of a patient be created at once all the same, e.g. while the partitions are
@@ -77,6 +82,14 @@ internal object AccessLogs {
     DataType.json(Disclosure::class.java),
   )
 
+  /// A disclosure delivered over HTTP, which is not stored, as it is logged by [DisclosureLogged]
+  val DisclosureReceived: EventType<Disclosure, Void> = EventType.of(
+    "Disclosure received",
+    UUID.fromString("6b2e9d14-8f3a-4c57-a0e1-3d9b7c5f2a68"),
+    DataType.json(Disclosure::class.java),
+    DataType.none(),
+  )
+
   /// A lookup of a log, which is not stored, as it changes nothing
   val AccessLogLookedUp: EventType.NotStored<String, String> = EventType.notStored(
     "Access log looked up",
@@ -93,30 +106,55 @@ internal object AccessLogs {
 
   val entityType: EntityType = EntityType.of("Access log", UUID.fromString("54ea5a34-6a17-46e7-b085-c167075ea408")) {
     mapOf<State, List<TransitionModel<*, *>>>(
-      Begin to listOf(created()),
-      States.Open to listOf(logged(), lookedUp()),
+      Begin to listOf(created(Transport.Kafka), received(created(Transport.Http))),
+      States.Open to listOf(logged(Transport.Kafka), received(logged(Transport.Http)), lookedUp()),
     )
   }
 
+  /// The inbox a disclosure came by, which it is answered on
+  private enum class Transport { Kafka, Http }
+
+  /// A disclosure delivered over HTTP, logged by the transition chosen, which answers it on the HTTP inbox
+  private fun received(logged: TransitionModel<Disclosure, Disclosure>): TransitionModel<Disclosure, Void> =
+    onEvent(DisclosureReceived).toSelf()
+      .assembleInput()
+      .otherwise(logged) { it }
+
   /// The first disclosure of a patient, which creates their log and claims their identifier for it
-  private fun created(): TransitionModel<Disclosure, Disclosure> =
-    onEvent(DisclosureLogged).to(States.Open)
+  private fun created(transport: Transport): TransitionModel<Disclosure, Disclosure> {
+    val claimed = onEvent(DisclosureLogged).to(States.Open)
       .assemble { c -> tuple(c.input(), c.entityId(), c.eventReference()) }
       .trigger(PatientIdentifierClaimed).with { d -> d.t1().patient }
       .on(PatientIds).identifiedBy { d -> entityId(d.t2(), CreateIfNotExists) }
-      // Fails the transition, so that nothing is stored and the record is consumed again, rather than a second log
-      // of the patient being created
+      // Fails the transition, so that nothing is stored and the disclosure is consumed or delivered again, rather
+      // than a second log of the patient being created
       .map { d -> if (d.t2().isIdExists) throw IllegalStateException("The access log of the patient was created at the same time") else d.t1() }
-      .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t3()) }
-      .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
-      .output { d -> d.t1().t1() }
+    return when (transport) {
+      Transport.Kafka -> claimed
+        .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t3()) }
+        .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
+        .output { d -> d.t1().t1() }
+      Transport.Http -> claimed
+        .trigger(HttpInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t3()) }
+        .on(HttpInbox.Request).identifiedBy(entityIdFromSession())
+        .output { d -> d.t1().t1() }
+    }
+  }
 
-  private fun logged(): TransitionModel<Disclosure, Disclosure> =
-    onEvent(DisclosureLogged).toSelf()
+  private fun logged(transport: Transport): TransitionModel<Disclosure, Disclosure> {
+    val assembled = onEvent(DisclosureLogged).toSelf()
       .assemble { c -> tuple(c.input(), c.eventReference()) }
-      .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t2()) }
-      .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
-      .output { d -> d.t1().t1() }
+    return when (transport) {
+      Transport.Kafka -> assembled
+        .trigger(KafkaInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t2()) }
+        .on(KafkaInbox.Request).identifiedBy(entityIdFromSession())
+        .output { d -> d.t1().t1() }
+      Transport.Http -> assembled
+        .trigger(HttpInbox.RequestCompleted).with { d -> tuple("Disclosure logged", d.t2()) }
+        .on(HttpInbox.Request).identifiedBy(entityIdFromSession())
+        .output { d -> d.t1().t1() }
+    }
+  }
 
   /// The disclosures of the log
   private fun lookedUp(): TransitionModel<String, String> =

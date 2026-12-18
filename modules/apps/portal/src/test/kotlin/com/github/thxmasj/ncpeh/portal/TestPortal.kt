@@ -23,8 +23,8 @@ import java.util.UUID
 import tools.jackson.databind.JsonNode
 
 /// The portal on the test database, in a schema of its own, with an identity provider of the test's own signing the
-/// access tokens of the lookups, for the tests of the portal consuming the disclosures itself and of the Functions host
-/// delivering them
+/// access tokens of the lookups and the deliveries, for the tests of the portal consuming the disclosures itself, of
+/// the Functions host delivering them, and of the contact point delivering them over HTTP
 internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
 
   val schema = UUID.randomUUID().toString()
@@ -103,6 +103,16 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
 
   fun lookup(patient: String, token: String? = token(Portal.SCOPE)): HttpResponse<String> {
     val request = HttpRequest.newBuilder(URI.create("http://localhost:${running.server.port()}/patients/$patient/disclosures"))
+    if (token != null)
+      request.header("Authorization", "Bearer $token")
+    return HttpClient.newHttpClient().use { it.send(request.build(), HttpResponse.BodyHandlers.ofString()) }
+  }
+
+  /// The disclosure delivered by `PUT`, as the contact point delivers it over HTTP, by the id of its request
+  fun deliver(disclosure: String, token: String? = token(Portal.DISCLOSURES_SCOPE)): HttpResponse<String> {
+    val request = HttpRequest.newBuilder(URI.create("http://localhost:${running.server.port()}/disclosures/${json(disclosure).path("request").asString()}"))
+      .header("Content-Type", "application/json")
+      .PUT(HttpRequest.BodyPublishers.ofString(disclosure))
     if (token != null)
       request.header("Authorization", "Bearer $token")
     return HttpClient.newHttpClient().use { it.send(request.build(), HttpResponse.BodyHandlers.ofString()) }

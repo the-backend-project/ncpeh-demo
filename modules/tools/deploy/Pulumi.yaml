@@ -6,7 +6,7 @@
 # and configure a stack with bin/configure-azure.sh, which makes the keys and secrets below.
 
 name: ncpeh
-description: ncpeh-demo on Azure Functions, with the identity provider of the backend project and Event Hubs
+description: ncpeh-demo on Azure Functions, with the identity provider of the backend project
 runtime:
   name: java
   options:
@@ -61,6 +61,17 @@ config:
   ncpJwks:
     type: string
     description: The public JWK set of ncp-se, which it is registered with at the identity provider
+  disclosures:
+    type: string
+    default: http
+    description: How the disclosures go from the API to the portal, http, delivered by the API with an access token of its client ncpeh-api, or kafka, by an Event Hubs namespace of the Standard tier, which has a fixed price
+  apiClientKey:
+    type: string
+    secret: true
+    description: The private key of ncpeh-api, the API's client, which it delivers the disclosures to the portal as with disclosures http
+  apiJwks:
+    type: string
+    description: The public JWK set of ncpeh-api, which it is registered with at the identity provider
   professionalOrganisation:
     type: string
     default: Karolinska University Hospital (demo)

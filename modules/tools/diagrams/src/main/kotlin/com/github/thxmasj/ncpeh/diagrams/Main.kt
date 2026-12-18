@@ -32,7 +32,7 @@ fun main() {
         null,
       ),
       null,
-      PatientSummaries.Publication(producer, "ncpeh.disclosures"),
+      PatientSummaries.Publication.Kafka(producer, "ncpeh.disclosures"),
     )
     stateDiagram("com.github.thxmasj.ncpeh.PatientSummaryRequest", summaries.entityType)
     val inbox = Api.inbox(
