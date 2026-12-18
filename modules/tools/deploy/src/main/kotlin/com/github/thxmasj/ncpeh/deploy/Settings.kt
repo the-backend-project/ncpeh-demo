@@ -65,11 +65,12 @@ internal data class Settings(
       alertFrequency = config.getInteger("alertFrequency").orElse(null),
     )
 
-    /// The settings of the database the stack configuration has, with deploy-azure's defaults for the others
+    /// The settings of the database the stack configuration has, with deploy-azure's defaults for the others, but for
+    /// the free offer, which the database uses unless the configuration says otherwise
     private fun database(config: Config): SqlDatabaseArgs {
       val database = sqlDatabaseArgs()
       config.getInteger("databaseAutoPauseDelay").ifPresent { database.autoPauseDelay(it) }
-      config.getBoolean("databaseUseFreeLimit").ifPresent { database.useFreeLimit(it) }
+      database.useFreeLimit(config.getBoolean("databaseUseFreeLimit").orElse(true))
       config.getInteger("databaseMaxSize").ifPresent { database.maxSize(it) }
       return database.build()
     }

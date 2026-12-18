@@ -72,15 +72,15 @@ config:
   databaseAutoPauseDelay:
     type: integer
     default: 60
-    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause
+    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause. Azure fixes it at 15 for a free database (databaseUseFreeLimit).
   databaseUseFreeLimit:
     type: boolean
-    default: false
-    description: Whether the database uses the free Azure SQL Database offer, of which a subscription has one. It pauses for the rest of the month when the free limit is used up.
+    default: true
+    description: Whether the database uses the free Azure SQL Database offer, of which a subscription has ten. It pauses until the next month when the free limit is used up. Set only when the database is created.
   databaseMaxSize:
     type: integer
     default: 0
-    description: Maximum size of the database in GB, which its storage is billed by, or 0 for Azure's default, 32 GB
+    description: Maximum size of the database in GB, which its storage is billed by, or 0 for Azure's default, 32 GB, which is also the most a free database may have
   alertEmails:
     type: array
     items:

@@ -398,9 +398,9 @@ one of its own, gets the shared ones at the next `pulumi up`, which deletes the 
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
-| `databaseAutoPauseDelay` | `60` | Minutes without connections before the database pauses, at least 15, or `-1` to never pause |
-| `databaseUseFreeLimit` | `false` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has one. It pauses for the rest of the month when the free limit is used up. |
-| `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB |
+| `databaseAutoPauseDelay` | `60` | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Azure fixes it at 15 for a free database. |
+| `databaseUseFreeLimit` | `true` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has ten. Only a database being made can be made free, so changing it on a deployed stack may fail, or take a new database. See [Costs](#costs). |
+| `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB, which is also the most a free database may have |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
 | `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
@@ -410,10 +410,10 @@ The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pul
 
 ### Costs
 
-Most of it scales to zero: the function apps cost only while they handle requests, and the database's compute only
-while it has connections, as it pauses after an hour without. Two resources have a fixed price: the Event Hubs
-namespace, of the Standard tier, the lowest with the Kafka endpoint, and the container registry, of the Basic tier,
-which the migrate admin processes pull the images from. See deploy-azure's
+Most of it scales to zero: the function apps cost only while they handle requests, and the database is free, within
+the monthly limit of the free offer. Two resources have a fixed price: the Event Hubs namespace, of the Standard tier,
+the lowest with the Kafka endpoint, and the container registry, of the Basic tier, which the migrate admin processes
+pull the images from. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
 What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
@@ -423,17 +423,23 @@ defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not t
 |---|---|---|
 | The Event Hubs namespace, one throughput unit | $0.03 an hour | $22 |
 | The container registry | $0.17 a day | $5 |
-| The storage of the database | $0.137 a GB each month | Up to $4.40, at the default maximum size of 32 GB |
 | The alerts, three for each app, every 15 minutes | | A few dollars |
-| The compute of the database, while not paused | $0.29 an hour, for half a vCore | $0 to $210 |
+| The database | Free, within the limit of the free offer | $0 |
 | The function apps | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
 | Key Vaults, Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
 
-Unused, it costs around $30 to $35 a month. Asking for a summary wakes the database, which then stays up for an hour
-after its last connection: a short session costs about $0.60. Setting `databaseAutoPauseDelay` to `-1` keeps it running,
-which costs about $210 a month. With `databaseUseFreeLimit`, the database's compute and storage are free up to the
-monthly limit of the offer, 100,000 vCore-seconds, some 55 hours at half a vCore, and 32 GB, after which it pauses until
-the next month, but a subscription has only one free database. Check the [pricing
+Unused or used, it costs around $27 to $30 a month, almost all of it Event Hubs.
+
+The free offer gives the database 100,000 vCore-seconds of compute a month, 32 GB of data and 32 GB of backups, and
+resets at the start of each calendar month. A database that is up is billed for at least half a vCore, so the
+vCore-seconds last some 55 hours of it being up. It pauses 15 minutes after its last connection, which Azure fixes for a
+free database, so a session of half an hour takes some 45 minutes of it. Deploying takes some too, as the migrate admin
+processes connect. When the vCore-seconds are used up, the database pauses until the next month, and the demo with it,
+as every app but the stubs keeps its state there. A subscription has ten free databases, and the region of its first one
+is that of all of them. The free offer has no SLA, keeps the backups for seven days, and can only be given to a database
+when it is made, so changing `databaseUseFreeLimit` on a deployed stack may fail, or take a new database, without the
+data. Without it, the database costs $0.29 an hour while it is up, for half a vCore, up to $210 a month if it never
+pauses, and up to $4.40 a month for 32 GB of storage. Check the [pricing
 calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
@@ -442,8 +448,12 @@ The deployment has not run in Azure yet. What may need attention when it does:
 
 - **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
   validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
-  a minute. The first requests may then fail or time out. Setting `databaseAutoPauseDelay` to `-1` keeps the database
-  running, at the price of its compute.
+  a minute. The first requests may then fail or time out. A free database pauses after 15 minutes without connections.
+  Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
+  compute.
+- **The free database's pause delay.** deploy-azure gives the database the pause delay of `databaseAutoPauseDelay`,
+  also when it is free, which Azure fixes at 15 minutes. Whether Azure ignores it or refuses the database hasn't been
+  tried.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
