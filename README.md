@@ -201,8 +201,8 @@ class, method or resource missing from the image, add it there.
 ## Running
 
 `compose.yaml` runs the whole demo with Docker Compose: the API, the stubs, the citizen portal, the treatment app, the
-[identity provider](https://the-backend-project.github.io/backend/identity-provider/), built from the main branch of the
-backend repository, a Kafka broker and SQL Server. The images are built from the jars:
+[identity provider](https://the-backend-project.github.io/backend/identity-provider/), whose image a release of the
+backend project publishes, a Kafka broker and SQL Server. The images of the other processes are built from the jars:
 
 ```shell
 mvn package -DskipTests
@@ -243,6 +243,14 @@ The processes are native images, built with GraalVM. The API takes longest to bu
 memory, as its executable carries the FHIR model and packages of the validator. To build one image without Compose,
 give `docker build` its `Dockerfile`, from the repository root:
 `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
+
+The identity provider's image is pinned by digest in `compose.yaml`, which `bin/generate-keys.sh` reads too. It is built
+for `linux/amd64` only, so on an arm64 machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
+
+CI builds each image in a job of its own, in quick build mode (`-Ob`), and a last job runs them together and checks them
+with `bin/check-compose.sh`. The jars are byte for byte the same from one build to the next, as the POM sets
+`project.build.outputTimestamp`, so an image is kept in the GitHub Actions cache under a hash of its `Dockerfile`, its
+jars and the options of `native-image`, and is only built again when one of them changes.
 
 ## Releasing
 
@@ -413,4 +421,5 @@ OpenID Connect og slår opp sammendrag gjennom API-et.
 
 Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, med Event Hubs i stedet
 for Kafka. Det er ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry,
-slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon.
+slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et
+image fra en release av backend-prosjektet.
