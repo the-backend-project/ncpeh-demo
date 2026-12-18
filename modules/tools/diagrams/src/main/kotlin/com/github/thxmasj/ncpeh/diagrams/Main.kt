@@ -67,9 +67,8 @@ private fun deploymentDiagram() {
 private val DARK = """svg{color-scheme:light dark}
 @media (prefers-color-scheme:dark){
 text{fill:#E6EDF3!important}
-path,polygon,line{stroke:#9198A1!important}
-polygon{fill:#9198A1!important}
-rect{stroke:#9198A1!important}
+path,polygon,line,rect{stroke:#9198A1!important}
+polygon[fill="#666"]{fill:#9198A1!important}
 }
 """
 

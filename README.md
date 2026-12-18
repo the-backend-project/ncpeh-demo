@@ -300,14 +300,29 @@ consumes them with a Kafka trigger. Read deploy-azure's README for what it deplo
 
 ![The deployment to Azure](docs/images/deployment.svg)
 
-Each app in Azure is a function app on the Flex Consumption plan, and each, like the database, is in a resource group of
-its own. With `disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place
-of the arrow from the API to the portal. Left out of the diagram: each app's storage account, Key Vault, Application
-Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, with the
-container registry it is run from, which deploy-azure's [What is
-deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and the deploying machine,
-which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's portal: the portal of
-their country, which it stands in for, would look up their access log with a token of the client `citizen-portal`.
+The diagram is a UML deployment diagram. Each app in Azure is a function app on the Flex Consumption plan, and each,
+like the database's server, is in a resource group of its own. Nothing is in a virtual network: the apps are reached at
+the public URLs of their function apps, also by each other, and the database at the public endpoint of its server,
+which its firewall lets Azure services and the deploying machine through, with Microsoft Entra authentication only, as
+deploy-azure's [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With
+`disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path
+from the API to the portal. Left out of the diagram: each app's storage account, Key Vault, managed identities,
+Application Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances,
+with the container registry it is run from, which deploy-azure's [What is
+deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
+which the deploying machine creates them all through.
+
+What goes over the HTTPS paths:
+
+- The contact point of another country gets a token at the identity provider, with DPoP, and asks the API for
+  summaries with it.
+- The treatment app signs doctors in at the identity provider, which signs them in with the eID stub. It gets a token
+  as the client `ncp-se`, with DPoP, and asks the API for summaries with it.
+- The API asks the national services' stubs, fetches the identity provider's keys, and gets a token as `ncpeh-api`, to
+  deliver the disclosures to the portal.
+- The portal fetches the identity provider's keys. Citizens don't sign in to it: the portal of their country, which it
+  stands in for, would look up their access log with a token of the client `citizen-portal`.
+- The deploying machine registers `ncp-se` and `ncpeh-api` at the identity provider, with `compose/register-clients.sh`.
 
 The diagram is drawn by `bin/draw-diagrams.sh` from `modules/tools/diagrams/src/main/plantuml/deployment.puml`, with
 Microsoft's [Azure architecture icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in
