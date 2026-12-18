@@ -33,6 +33,9 @@
     <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
     <!-- An application, not a library -->
     <maven.deploy.skip>true</maven.deploy.skip>
+    <!-- Makes the jars byte for byte the same from one build to the next, so that the build of pull requests and main
+         can skip the native build of an image whose jars haven't changed (see build.yml). Any fixed time will do. -->
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
   </properties>
 
   <!-- The backend libraries, the Kafka transport and deploy-azure are published to GitHub Packages, which needs a token
