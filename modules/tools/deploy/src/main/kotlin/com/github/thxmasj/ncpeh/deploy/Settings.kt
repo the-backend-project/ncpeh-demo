@@ -1,5 +1,7 @@
 package com.github.thxmasj.ncpeh.deploy
 
+import com.github.thxmasj.backend.deploy.SqlDatabaseArgs
+import com.github.thxmasj.backend.deploy.SqlDatabaseArgs.sqlDatabaseArgs
 import com.pulumi.Config
 import com.pulumi.core.Output
 import com.pulumi.core.TypeShape
@@ -12,7 +14,7 @@ import com.pulumi.core.TypeShape
 /// @param treatmentClientSecretHash the BCrypt hash of the secret of the client the treatment app signs doctors in as,
 ///                                which the identity provider imports
 /// @param citizenPortalClientSecretHash the BCrypt hash of the secret of the client which looks up the access logs
-/// @param autoPauseDelay          minutes without connections before a database pauses, or null for the default
+/// @param database                the settings of the database the apps share
 /// @param deployerIp              the address of the deploying machine, or null to look it up
 /// @param alertEmails             who is notified of the alerts on events
 /// @param alertFrequency          minutes between the evaluations of the alerts, or null for the default
@@ -28,7 +30,7 @@ internal data class Settings(
   val ncpJwks: String,
   val professionalOrganisation: String,
   val apiInstanceMemory: Int,
-  val autoPauseDelay: Int?,
+  val database: SqlDatabaseArgs,
   val deployerIp: String?,
   val alertEmails: List<String>,
   val alertFrequency: Int?,
@@ -57,10 +59,19 @@ internal data class Settings(
       ncpJwks = config.require("ncpJwks"),
       professionalOrganisation = config.get("professionalOrganisation").orElse("Karolinska University Hospital (demo)"),
       apiInstanceMemory = config.getInteger("apiInstanceMemory").orElse(4096),
-      autoPauseDelay = config.getInteger("databaseAutoPauseDelay").orElse(null),
+      database = database(config),
       deployerIp = config.get("deployerIp").filter { it.isNotBlank() }.orElse(null),
       alertEmails = config.getObject("alertEmails", TypeShape.list(String::class.java)).orElse(listOf()),
       alertFrequency = config.getInteger("alertFrequency").orElse(null),
     )
+
+    /// The settings of the database the stack configuration has, with deploy-azure's defaults for the others
+    private fun database(config: Config): SqlDatabaseArgs {
+      val database = sqlDatabaseArgs()
+      config.getInteger("databaseAutoPauseDelay").ifPresent { database.autoPauseDelay(it) }
+      config.getBoolean("databaseUseFreeLimit").ifPresent { database.useFreeLimit(it) }
+      config.getInteger("databaseMaxSize").ifPresent { database.maxSize(it) }
+      return database.build()
+    }
   }
 }

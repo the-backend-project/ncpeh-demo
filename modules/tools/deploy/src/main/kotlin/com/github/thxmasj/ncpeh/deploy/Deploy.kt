@@ -1,9 +1,11 @@
 package com.github.thxmasj.ncpeh.deploy
 
+import com.github.thxmasj.backend.deploy.ContainerRegistry
 import com.github.thxmasj.backend.deploy.EventHubs
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsApp
 import com.github.thxmasj.backend.deploy.FunctionsAppName
+import com.github.thxmasj.backend.deploy.SqlDatabase
 import com.pulumi.Context
 import com.pulumi.Pulumi
 import com.pulumi.command.local.Command
@@ -18,9 +20,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 
 /// The Pulumi program deploying ncpeh-demo to Azure Functions, configured by the stack configuration described in
 /// `Pulumi.yaml`, which `bin/configure-azure.sh` sets up. Each process, and the identity provider of the backend
-/// project, is a function app of its own, made with the `FunctionsApp` component of deploy-azure, with a database of
-/// its own but for the stubs, and the disclosures go through an Event Hubs namespace, which speaks Kafka. [Apps] says
-/// what each is given.
+/// project, is a function app of its own, made with the `FunctionsApp` component of deploy-azure. The apps but the
+/// stubs keep their state in one database, each in a schema of its own as in compose.yaml, and their migrate admin
+/// processes are run from one container registry. The disclosures go through an Event Hubs namespace, which speaks
+/// Kafka. [Apps] says what each is given.
 ///
 /// The names of the apps, and with them their URLs, are made first, so that the identity provider and the treatment
 /// app can know each other's. An app that fetches from another when it starts, as the API, the portal and the
@@ -56,10 +59,14 @@ object Deploy {
     val treatmentName = FunctionsAppName("ncpeh-treatment", ComponentResourceOptions.Empty)
     val portalName = FunctionsAppName("ncpeh-portal", ComponentResourceOptions.Empty)
 
+    val database = SqlDatabase("ncpeh-db", settings.database, ComponentResourceOptions.Empty)
+    val registry = ContainerRegistry("ncpeh-registry", ComponentResourceOptions.Empty)
     val eventHubs = EventHubs("ncpeh-events", listOf(Apps.TOPIC), 1, ComponentResourceOptions.Empty)
     val apps = Apps(
       Apps.Urls(idpName.url(), sourcesName.url(), apiName.url(), treatmentName.url()),
       settings,
+      database.databaseId(),
+      registry.registryId(),
       EventHubsAccess("ncpeh-api", eventHubs.namespaceId(), ComponentResourceOptions.Empty),
       EventHubsAccess("ncpeh-portal", eventHubs.namespaceId(), ComponentResourceOptions.Empty),
     )
@@ -92,6 +99,8 @@ object Deploy {
     ctx.export("treatmentUrl", treatment.url())
     ctx.export("portalUrl", portal.url())
     ctx.export("eventHubsNamespace", eventHubs.namespaceId())
+    ctx.export("databaseId", database.databaseId())
+    ctx.export("registryId", registry.registryId())
   }
 
   /// Deployed after the resources

@@ -85,6 +85,7 @@
 1428719895cd0a913aee33e2424b9a804b10f1197e5d35a9ce99cf2a1174cb0e  org/apache/commons/commons-compress/1.26.2/commons-compress-1.26.2.pom
 14570838500034fc1b47c8205ce1c9d6b255c1ccdd2d1afdcdcbf75e89b24a33  com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.pom
 1472325a16f0b1bdabed21fa4839372964944610294ce2681b2059edc654f2b3  org/codehaus/mojo/mojo-parent/74/mojo-parent-74.pom
+15a7576762be833919915a3ec974d364d164b75a5562fb5506e7aaa6b2c76b17  com/github/thxmasj/backend/deploy/deploy-azure/0.6.0/deploy-azure-0.6.0.pom
 15d5d2bcd6fe003c4d181f1b9e88b3e09611e85385246105fc5977301f2c7e96  org/apache/maven/doxia/doxia-module-apt/2.0.0/doxia-module-apt-2.0.0.pom
 160563cda363dd6a595722fc5175cf187c02184ce15cd5bd81b4015b898c5cbf  org/fhir/ucum/1.0.9/ucum-1.0.9.pom
 163d6eef3be1f1b7723a04272d260909a05cc8d86cfb2e824c106438a9c08945  io/netty/netty-handler-proxy/4.2.22.Final/netty-handler-proxy-4.2.22.Final.pom
@@ -788,6 +789,7 @@ bd4817d0b91794aff6f4b116b576bfedc9277be2d6c651c9566f552222c6a550  com/fasterxml/
 bd69b382dba8e2b7ae3846375eb2f1389017eb908987277051ae4e3acec8c938  org/jetbrains/kotlin/kotlin-stdlib/2.4.20/kotlin-stdlib-2.4.20.pom
 bdbdf81072c190ee9a8b181a5c58f5bd917a750fb13a256debbf53f5dbd33a2a  commons-io/commons-io/2.20.0/commons-io-2.20.0.pom
 be008962f14c6f6f632c36912a4b39acbd82cb3821267dea23c32ce053ff5470  io/netty/netty-codec-http/4.2.22.Final/netty-codec-http-4.2.22.Final.jar
+be25347841ff6f8514b43b143893cbcfb402c59e507fdbbab69b99f763c0909c  com/github/thxmasj/backend/deploy/deploy-azure/0.6.0/deploy-azure-0.6.0.jar
 be5e3f8e59edce852a0fdaef8caedb32f364bf13db654d15f98e17930e456487  org/codehaus/plexus/plexus-containers/2.0.0/plexus-containers-2.0.0.pom
 bea12e747708d25e73410ca1c731ebdfa102e8bdb6ec7d81bd4522583b234bcc  org/codehaus/plexus/plexus/2.0.6/plexus-2.0.6.pom
 bea147fe202e23be448053f8b61e1f27633b9ffb309e273a2e053a6c62366caa  org/junit/platform/junit-platform-commons/1.14.5/junit-platform-commons-1.14.5.pom

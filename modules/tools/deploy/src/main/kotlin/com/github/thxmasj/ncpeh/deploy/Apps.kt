@@ -12,14 +12,23 @@ import com.github.thxmasj.backend.deploy.KafkaTrigger
 import com.google.gson.GsonBuilder
 import com.pulumi.core.Output
 
-/// What each app of the demo is given: its image, its database, its environment, with the URLs of the apps it talks
-/// to, and its functions, as compose.yaml gives them locally. The apps are deployed in the order of the properties, as
-/// each fetches from those before it when it starts.
+/// What each app of the demo is given: its image, its schema of the shared database, its environment, with the URLs of
+/// the apps it talks to, and its functions, as compose.yaml gives them locally. The apps are deployed in the order of
+/// the properties, as each fetches from those before it when it starts.
 ///
-/// @param urls   the URLs of the apps, known before they are deployed
-/// @param api    the access of the API to the Event Hubs namespace, which it publishes the disclosures to
-/// @param portal the access of the portal to the Event Hubs namespace, whose Kafka trigger consumes the disclosures
-internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal: EventHubsAccess) {
+/// @param urls       the URLs of the apps, known before they are deployed
+/// @param databaseId the resource id of the database the apps with a database share, each in a schema of its own
+/// @param registryId the resource id of the container registry the migrate admin processes of those apps are run from
+/// @param api        the access of the API to the Event Hubs namespace, which it publishes the disclosures to
+/// @param portal     the access of the portal to the Event Hubs namespace, whose Kafka trigger consumes the disclosures
+internal class Apps(
+  urls: Urls,
+  settings: Settings,
+  databaseId: Output<String>,
+  registryId: Output<String>,
+  api: EventHubsAccess,
+  portal: EventHubsAccess,
+) {
 
   /// The URLs of the apps, `https://` and the host name, without a slash at the end
   data class Urls(
@@ -43,7 +52,7 @@ internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal
   /// The identity provider of the backend project, which signs doctors in with the eID stub and imports the clients of
   /// the treatment app and the citizen portal. The bootstrap client registers ncp-se once it is deployed.
   val identityProvider: FunctionsAppArgs = functionsAppArgs(settings.images.identityProvider)
-    .database(database(settings).role("IdentityProvider"))
+    .database(database("identity_provider", "IdentityProvider", databaseId, registryId, settings))
     .environment(environment()
       .variables(mapOf("UPSTREAM_CLIENT_ID" to "idp"))
       .urlVariables(listOf("ISSUER"))
@@ -65,7 +74,7 @@ internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal
   /// The API of the contact point, which publishes the disclosures to Event Hubs with the Kafka outbox. Loading the
   /// validator allocates heavily, and an instance has more processors with more memory.
   val api: FunctionsAppArgs = functionsAppArgs(settings.images.api)
-    .database(database(settings).role("NcpehApi"))
+    .database(database("ncpeh", "NcpehApi", databaseId, registryId, settings))
     .environment(environment()
       .variables(mapOf(
         "KAFKA_TOPIC" to TOPIC,
@@ -88,7 +97,7 @@ internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal
   /// The application of the country of treatment, which signs doctors in at the identity provider, and asks the API
   /// for summaries as ncp-se
   val treatment: FunctionsAppArgs = functionsAppArgs(settings.images.treatment)
-    .database(database(settings).role("NcpehTreatment"))
+    .database(database("ncpeh_treatment", "NcpehTreatment", databaseId, registryId, settings))
     .environment(environment()
       .variables(mapOf(
         "CLIENT_ID" to "treatment",
@@ -107,7 +116,7 @@ internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal
   /// The access log of the citizen portal, to which the Functions host delivers the disclosures with the Kafka trigger
   /// of the function [DISCLOSURES_FUNCTION]
   val portal: FunctionsAppArgs = functionsAppArgs(settings.images.portal)
-    .database(database(settings).role("NcpehPortal"))
+    .database(database("ncpeh_portal", "NcpehPortal", databaseId, registryId, settings))
     .environment(environment()
       .variables(mapOf("KAFKA_TOPIC" to TOPIC, "DISCLOSURES_FUNCTION" to DISCLOSURES_FUNCTION))
       .outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider))
@@ -142,9 +151,16 @@ internal class Apps(urls: Urls, settings: Settings, api: EventHubsAccess, portal
       ),
     ))
 
-    private fun database(settings: Settings): FunctionsAppArgs.Database.Builder {
-      val database = database()
-      settings.autoPauseDelay?.let { database.autoPauseDelay(it) }
+    /// The app's schema of the shared database, and the role the migrate admin process grants access to it, as in
+    /// compose.yaml. The schema is the one the app uses when none is given.
+    private fun database(
+      schema: String,
+      role: String,
+      databaseId: Output<String>,
+      registryId: Output<String>,
+      settings: Settings,
+    ): FunctionsAppArgs.Database.Builder {
+      val database = database(schema, role, databaseId, registryId)
       settings.deployerIp?.let { database.deployerIp(it) }
       return database
     }

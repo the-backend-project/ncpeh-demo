@@ -72,7 +72,15 @@ config:
   databaseAutoPauseDelay:
     type: integer
     default: 60
-    description: Minutes without connections before a database pauses, at least 15, or -1 to never pause
+    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause
+  databaseUseFreeLimit:
+    type: boolean
+    default: false
+    description: Whether the database uses the free Azure SQL Database offer, of which a subscription has one. It pauses for the rest of the month when the free limit is used up.
+  databaseMaxSize:
+    type: integer
+    default: 0
+    description: Maximum size of the database in GB, which its storage is billed by, or 0 for Azure's default, 32 GB
   alertEmails:
     type: array
     items:
@@ -86,4 +94,4 @@ config:
   deployerIp:
     type: string
     default: ""
-    description: Public IP address of the deploying machine, let through the database firewalls. Looked up by default.
+    description: Public IP address of the deploying machine, let through the database's firewall. Looked up by default.

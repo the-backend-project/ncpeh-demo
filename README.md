@@ -281,8 +281,9 @@ The identity provider isn't built from this repository: the backend project publ
 
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
 `FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
-identity provider, is a function app of its own on the Flex Consumption plan, with a serverless Azure SQL database of
-its own but for the stubs, which keep nothing. The disclosures go through [Event
+identity provider, is a function app of its own on the Flex Consumption plan. The apps but the stubs, which keep
+nothing, share one serverless Azure SQL database, each in a schema of its own, as they do locally, and their migrate
+admin processes are run from one container registry. The disclosures go through [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), which speaks Kafka, in place of a
 Kafka broker. Read deploy-azure's README for what it deploys for each app, and how.
 
@@ -299,10 +300,7 @@ flowchart TB
     sources["Stubs<br/>ncpeh-sources<br/>national services, eID"]
     eh{{"Event Hubs<br/>ncpeh.disclosures"}}
     portal["Citizen portal<br/>ncpeh-portal"]
-    treatmentdb[("Azure SQL")]
-    idpdb[("Azure SQL")]
-    apidb[("Azure SQL")]
-    portaldb[("Azure SQL")]
+    db[("Azure SQL<br/>a schema for each app")]
   end
 
   professional --> treatment
@@ -318,33 +316,34 @@ flowchart TB
   api -- "disclosures,<br/>Kafka outbox" --> eh
   eh -- "Kafka trigger" --> portal
   portal -- "keys" --> idp
-  treatment --- treatmentdb
-  idp --- idpdb
-  api --- apidb
-  portal --- portaldb
+  treatment --- db
+  idp --- db
+  api --- db
+  portal --- db
 ```
 
-Each app in Azure is a function app on the Flex Consumption plan, and each, like the Event Hubs namespace, is in a
-resource group of its own. Left out of the diagram: each app's storage account, Application Insights and alerts, and,
-for an app with a database, its container registry and the migrate admin process in Container Instances, which
-deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and
-the deploying machine, which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's
-portal: the portal of their country, which it stands in for, would look up their access log with a token of the client
-`citizen-portal`.
+Each app in Azure is a function app on the Flex Consumption plan, and each, like the database and the Event Hubs
+namespace, is in a resource group of its own. Left out of the diagram: each app's storage account, Key Vault,
+Application Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, with
+the container registry it is run from, which deploy-azure's [What is
+deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and the deploying machine,
+which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's portal: the portal of
+their country, which it stands in for, would look up their access log with a token of the client `citizen-portal`.
 
-| App | Database | Is given the URL of | Event Hubs |
+| App | Schema of the database | Is given the URL of | Event Hubs |
 |---|---|---|---|
-| The stubs | No | Its own, as the issuer of the eID stub | |
-| The identity provider | Yes | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
-| The API | Yes | The identity provider, and the national services | Publishes the disclosures with the Kafka outbox |
-| The treatment app | Yes | The identity provider, and the API | |
-| The citizen portal | Yes | The identity provider | The Functions host consumes the disclosures with a Kafka trigger, and posts them to it |
+| The stubs | None | Its own, as the issuer of the eID stub | |
+| The identity provider | `identity_provider` | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
+| The API | `ncpeh` | The identity provider, and the national services | Publishes the disclosures with the Kafka outbox |
+| The treatment app | `ncpeh_treatment` | The identity provider, and the API | |
+| The citizen portal | `ncpeh_portal` | The identity provider | The Functions host consumes the disclosures with a Kafka trigger, and posts them to it |
 
-The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given
-the other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document
-of the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
-deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose.
-`AppsTest` checks what each app is given, under Pulumi's mocks.
+The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given the
+other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document of
+the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
+deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose. Each app
+with a database has a role of its own, which its migrate admin process grants access to its schema, as in Compose, and
+users of its own, named after it. `AppsTest` checks what each app is given, under Pulumi's mocks.
 
 ### Deploying
 
@@ -366,7 +365,8 @@ building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what `b
 the signing keys of the identity provider and the key of `ncp-se`, and the secrets: of the bootstrap client, of the
 identity provider at the eID stub, and of the clients `treatment` and `citizen-portal`, which the identity provider
 imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets encrypted, and only
-those missing are made when it is run again.
+those missing are made when it is run again. Each app is given its secrets through a Key Vault of its own, which its app
+settings refer to.
 
 To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
 configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
@@ -391,26 +391,29 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
   "$(pulumi config get ncpClientKey --stack demo)" 14835840264
 ```
 
-`pulumi destroy` deletes it all again.
+`pulumi destroy` deletes it all again. A stack deployed before the apps shared a database and a registry, each with
+one of its own, gets the shared ones at the next `pulumi up`, which deletes the old databases with their data.
 
 | Key | Default | Description |
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
-| `databaseAutoPauseDelay` | `60` | Minutes without connections before a database pauses, at least 15, or `-1` to never pause |
+| `databaseAutoPauseDelay` | `60` | Minutes without connections before the database pauses, at least 15, or `-1` to never pause |
+| `databaseUseFreeLimit` | `false` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has one. It pauses for the rest of the month when the free limit is used up. |
+| `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB |
 | `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
 | `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
-| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewalls of the databases |
+| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewall of the database |
 
 The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`.
 
 ### Costs
 
-Most of it scales to zero: the function apps cost only while they handle requests, and the databases' compute only
-while they have connections, as they pause after an hour without. Five resources have a fixed price: the Event Hubs
-namespace, of the Standard tier, the lowest with the Kafka endpoint, and the container registries of the Basic tier, one
-for each of the four apps with a database, which their migrate admin processes pull the images from. See deploy-azure's
+Most of it scales to zero: the function apps cost only while they handle requests, and the database's compute only
+while it has connections, as it pauses after an hour without. Two resources have a fixed price: the Event Hubs
+namespace, of the Standard tier, the lowest with the Kafka endpoint, and the container registry, of the Basic tier,
+which the migrate admin processes pull the images from. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
 What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
@@ -419,18 +422,18 @@ defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not t
 | What | Price | A month |
 |---|---|---|
 | The Event Hubs namespace, one throughput unit | $0.03 an hour | $22 |
-| The four container registries | $0.17 a day each | $20 |
-| The storage of the four databases | $0.137 a GB each month | Up to $4.40 each, at the default maximum size of 32 GB |
+| The container registry | $0.17 a day | $5 |
+| The storage of the database | $0.137 a GB each month | Up to $4.40, at the default maximum size of 32 GB |
 | The alerts, three for each app, every 15 minutes | | A few dollars |
-| The compute of the four databases, while not paused | $0.29 an hour each, for half a vCore | $0 to $840 |
+| The compute of the database, while not paused | $0.29 an hour, for half a vCore | $0 to $210 |
 | The function apps | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
-| Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
+| Key Vaults, Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
 
-Unused, it costs around $45 to $60 a month. Asking for a summary wakes the databases of the treatment app, the identity
-provider, the API and the portal, which then stay up for an hour after their last connection: a short session costs
-about $2.30. Setting `databaseAutoPauseDelay` to `-1` keeps the four running, which costs about $840 a month.
-deploy-azure can make a database free, up to a monthly limit, with `useFreeLimit` of its `Database` builder, which
-`Apps` doesn't set, as a subscription has only one free database. Check the [pricing
+Unused, it costs around $30 to $35 a month. Asking for a summary wakes the database, which then stays up for an hour
+after its last connection: a short session costs about $0.60. Setting `databaseAutoPauseDelay` to `-1` keeps it running,
+which costs about $210 a month. With `databaseUseFreeLimit`, the database's compute and storage are free up to the
+monthly limit of the offer, 100,000 vCore-seconds, some 55 hours at half a vCore, and 32 GB, after which it pauses until
+the next month, but a subscription has only one free database. Check the [pricing
 calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
@@ -438,9 +441,9 @@ calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 The deployment has not run in Azure yet. What may need attention when it does:
 
 - **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
-  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume their databases, which can
-  take a minute. The first requests may then fail or time out. Setting `databaseAutoPauseDelay` to `-1` keeps the
-  databases running, at the price of their compute.
+  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
+  a minute. The first requests may then fail or time out. Setting `databaseAutoPauseDelay` to `-1` keeps the database
+  running, at the price of its compute.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
