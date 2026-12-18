@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [ "main" ]
 
-# GITHUB_TOKEN reads the backend libraries and the Kafka transport from GitHub Packages
+# GITHUB_TOKEN reads the backend libraries, the Kafka transport and deploy-azure from GitHub Packages
 permissions:
   contents: read
   packages: read
@@ -26,12 +26,12 @@ jobs:
       - name: Start Kafka
         run: bin/start-kafka.sh
       # Restores the Maven repository of the build, which a step after the build saves, and writes a settings.xml with
-      # the two repositories of GitHub Packages in pom.xml, whose credentials are the token of the job (see "Maven in
+      # the three repositories of GitHub Packages in pom.xml, whose credentials are the token of the job (see "Maven in
       # CI" in the README of the-backend-project/agents)
       - name: Set up Maven
         uses: the-backend-project/agents/.github/actions/set-up-maven@main
         with:
-          servers: github github-transport-kafka
+          servers: github github-transport-kafka github-deploy-azure
       - name: Build and test
         run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
         env:
@@ -44,13 +44,29 @@ jobs:
         if: failure()
         run: docker logs mssql; docker logs kafka
 
-  # The images, built in quick build mode (-Ob), as this job only checks that they run, together, as in
-  # compose.yaml
-  images:
+  # Each image, in a job of its own, so that each native build has a runner to itself: built together on one runner
+  # they would need more memory than it has. Built in quick build mode (-Ob), as the jobs below only check that the
+  # images run, together, as in compose.yaml. An image whose jars haven't changed is taken from the cache instead of
+  # being built: the jars are byte for byte the same from one build to the next, as the POM sets
+  # project.build.outputTimestamp. The image is passed on to the job images as an artifact.
+  image:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # Read by compose.yaml and bin/generate-keys.sh, which builds the image of the identity provider
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: ncpeh/api
+            image: ncpeh-api
+          - module: sources
+            image: ncpeh-sources
+          - module: portal
+            image: ncpeh-portal
+          - module: treatment
+            image: ncpeh-treatment
     env:
+      MODULE: ${{ matrix.module }}
+      IMAGE: ${{ matrix.image }}
       NATIVE_IMAGE_OPTS: -Ob -H:+ReportExceptionStackTraces
     steps:
       - name: Checkout
@@ -60,15 +76,84 @@ jobs:
       - name: Set up Maven
         uses: the-backend-project/agents/.github/actions/set-up-maven@main
         with:
-          servers: github github-transport-kafka
+          servers: github github-transport-kafka github-deploy-azure
       - name: Build the jars
-        run: mvn -B package -DskipTests -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        run: |
+          mvn -B package -DskipTests -pl :$IMAGE -am \
+            -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The key of the image in the cache: everything the image is built from, which is the Dockerfile, with the image
+      # of GraalVM pinned by digest, the jars and the options of native-image
+      - name: Hash what the image is built from
+        id: hash
+        run: |
+          dir=modules/apps/$MODULE
+          hash=$( (echo "$NATIVE_IMAGE_OPTS"; sha256sum $dir/Dockerfile $dir/target/$IMAGE.jar $dir/target/lib/*) \
+            | sha256sum | cut -d ' ' -f 1)
+          echo "key=image-$IMAGE-$hash" >> "$GITHUB_OUTPUT"
+      - name: Look the image up in the cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/${{ matrix.image }}.tar
+          key: ${{ steps.hash.outputs.key }}
+      - name: Build the image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker build -f modules/apps/$MODULE/Dockerfile --build-arg NATIVE_IMAGE_OPTS -t $IMAGE .
+          docker save -o "$RUNNER_TEMP/$IMAGE.tar" $IMAGE
+      - name: Put the image in the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/${{ matrix.image }}.tar
+          key: ${{ steps.hash.outputs.key }}
+      - name: Pass the image on
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.tar
+          retention-days: 1
+
+  # Runs the images together, as in compose.yaml, with the image of the identity provider that the backend project
+  # publishes, and checks that they answer. It is the check the rules of main require, for the jobs above too: it runs
+  # also when one of them failed, and fails then, as a required check that is skipped would count as passed.
+  images:
+    needs: image
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check that every image was built
+        if: needs.image.result != 'success'
+        run: |
+          echo "::error::An image failed to build: see the jobs image"
+          exit 1
+      - name: Checkout
+        uses: actions/checkout@v7
+      # Restores the Maven repository of the job build, as the jobs image do, and doesn't save one of its own
+      - name: Set up Maven
+        uses: the-backend-project/agents/.github/actions/set-up-maven@main
+        with:
+          servers: github github-transport-kafka github-deploy-azure
+      # bin/generate-keys.sh and bin/check-compose.sh run bin/NcpClient.java with the libraries of the API
+      - name: Build the jars of the API
+        run: |
+          mvn -B package -DskipTests -pl :ncpeh-api -am \
+            -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Get the images
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - name: Load the images
+        run: for image in "$RUNNER_TEMP"/images/*.tar; do docker load -i "$image"; done
       - name: Generate the keys of the demo
         run: bin/generate-keys.sh
-      - name: Build the images
-        run: docker compose build
       - name: Run them
         run: docker compose up --detach --no-build
       - name: Check that a summary is answered, and its disclosure logged

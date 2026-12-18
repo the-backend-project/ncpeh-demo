@@ -14,8 +14,8 @@ WORKDIR /src
 COPY modules/apps/portal/target/ncpeh-portal.jar modules/apps/portal/target/
 COPY modules/apps/portal/target/lib modules/apps/portal/target/lib
 
-# NATIVE_IMAGE_OPTS passes extra options to native-image. CI sets it to -Ob (quick build mode), which builds faster
-# but optimizes less, as it only checks that the images run.
+# NATIVE_IMAGE_OPTS passes extra options to native-image. The build of pull requests and main sets it to -Ob (quick
+# build mode), which builds faster but optimizes less, as it only checks that the images run. A release doesn't.
 ARG NATIVE_IMAGE_OPTS=
 
 # --static-nolibc links everything but glibc statically, which works on both amd64 and arm64 (fully static musl

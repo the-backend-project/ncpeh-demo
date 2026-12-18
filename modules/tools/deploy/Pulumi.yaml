@@ -1,0 +1,89 @@
+# Deploys ncpeh-demo to Azure Functions, with the FunctionsApp component of deploy-azure. See "Deploying to Azure" in
+# the README. Build the program before running Pulumi, from the repository root:
+#
+#   mvn package -pl :ncpeh-deploy -am -DskipTests
+#
+# and configure a stack with bin/configure-azure.sh, which makes the keys and secrets below.
+
+name: ncpeh
+description: ncpeh-demo on Azure Functions, with the identity provider of the backend project and Event Hubs
+runtime:
+  name: java
+  options:
+    binary: target/ncpeh-deploy.jar
+config:
+  apiImage:
+    type: string
+    default: ncpeh-api:amd64
+    description: Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from
+  sourcesImage:
+    type: string
+    default: ncpeh-sources:amd64
+    description: Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from
+  portalImage:
+    type: string
+    default: ncpeh-portal:amd64
+    description: Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from
+  treatmentImage:
+    type: string
+    default: ncpeh-treatment:amd64
+    description: Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from
+  identityProviderImage:
+    type: string
+    default: ncpeh-identity-provider:amd64
+    description: Image of the identity provider of the backend project, for linux/amd64: local, or in a registry, which the deployment pulls it from
+  signingKeys:
+    type: string
+    secret: true
+    description: The signing keys of the identity provider, a JWK set made by its image's generate-key
+  bootstrapClientSecret:
+    type: string
+    secret: true
+    description: The secret of the identity provider's bootstrap client admin, which registers ncp-se, at least 32 characters
+  eidClientSecret:
+    type: string
+    secret: true
+    description: The secret the identity provider authenticates with at the eID stub
+  treatmentClientSecret:
+    type: string
+    secret: true
+    description: The secret of the client treatment, which the application of the country of treatment signs doctors in as
+  treatmentClientSecretHash:
+    type: string
+    description: The BCrypt hash of treatmentClientSecret, which the identity provider imports the client with
+  citizenPortalClientSecretHash:
+    type: string
+    description: The BCrypt hash of the secret of the client citizen-portal, which looks up the access logs
+  ncpClientKey:
+    type: string
+    secret: true
+    description: The private key of ncp-se, the contact point of Sweden, which the treatment app asks for summaries as
+  ncpJwks:
+    type: string
+    description: The public JWK set of ncp-se, which it is registered with at the identity provider
+  professionalOrganisation:
+    type: string
+    default: Karolinska University Hospital (demo)
+    description: The organisation of the doctors of the treatment app
+  apiInstanceMemory:
+    type: integer
+    default: 4096
+    description: Memory in MB of each instance of the API, 512, 2048 or 4096. Loading the validator allocates heavily.
+  databaseAutoPauseDelay:
+    type: integer
+    default: 60
+    description: Minutes without connections before a database pauses, at least 15, or -1 to never pause
+  alertEmails:
+    type: array
+    items:
+      type: string
+    default: []
+    description: Email addresses notified of the alerts on events of severity warning, error and critical
+  alertFrequency:
+    type: integer
+    default: 15
+    description: Minutes between the evaluations of the alerts on events, or 0 for no alerts
+  deployerIp:
+    type: string
+    default: ""
+    description: Public IP address of the deploying machine, let through the database firewalls. Looked up by default.

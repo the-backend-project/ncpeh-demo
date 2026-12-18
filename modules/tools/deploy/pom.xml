@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.github.thxmasj.ncpeh</groupId>
+    <artifactId>ncpeh-tools</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- The Pulumi program deploying the demo to Azure Functions with the FunctionsApp component of deploy-azure: the
+       processes, and the identity provider of the backend project, each a function app, and an Event Hubs namespace
+       for the disclosures. Not a process: Pulumi runs it from Pulumi.yaml (see the README). It deploys the images, so
+       it depends on no module of the demo. -->
+  <artifactId>ncpeh-deploy</artifactId>
+
+  <build>
+    <finalName>ncpeh-deploy</finalName>
+    <plugins>
+      <plugin>
+        <!-- Pulumi runs the jar (see Pulumi.yaml), which finds its dependencies in lib/ -->
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.github.thxmasj.ncpeh.deploy.Deploy</mainClass>
+              <addClasspath>true</addClasspath>
+              <classpathPrefix>lib/</classpathPrefix>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- Pulumi's OpenTelemetry exporter uses OkHttp and Okio, which ask for older versions of Kotlin's libraries
+             than each other: the demo's version of all of them, as deploy-azure does -->
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-bom</artifactId>
+        <version>${kotlin.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.github.thxmasj.backend.deploy</groupId>
+      <artifactId>deploy-azure</artifactId>
+    </dependency>
+    <dependency>
+      <!-- Writes the clients the identity provider imports. Pulumi has it at runtime. -->
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+    </dependency>
+    <dependency>
+      <!-- Hashes the secrets of the clients the identity provider imports, as its BCryptPasswordEncoder verifies them -->
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>commons-logging</groupId>
+      <artifactId>commons-logging</artifactId>
+    </dependency>
+  </dependencies>
+
+</project>

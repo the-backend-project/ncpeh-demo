@@ -7,8 +7,8 @@
 #   docker compose up --build
 #
 # and sign in as a doctor at http://localhost:8083, or ask for a summary as the contact point of Sweden would, with
-# bin/check-compose.sh or bin/NcpClient.java. The identity provider is built from the main branch of the backend
-# repository, which takes a while the first time.
+# bin/check-compose.sh or bin/NcpClient.java. The identity provider's image is the one a release of the backend project
+# publishes, for linux/amd64 only: on an arm64 machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
 #
 # The browser and the processes find each other at the same addresses, http://localhost:<port>, as the issuer of the
 # tokens and the URL of a DPoP proof must be the same for both: the processes with a port share the network of the
@@ -39,9 +39,13 @@ x-kafka: &kafka
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
   KAFKA_TOPIC: ncpeh.disclosures
 
+# The image of the identity provider of the backend project, pinned by the digest of its index, as a tag can be pushed
+# again. bin/generate-keys.sh reads it from this line.
+x-identity-provider-image: &identity-provider-image ghcr.io/the-backend-project/identity-provider-api:0.6.0@sha256:ca75c3365952dd32f41cf635182dab7403831173d711c79441119d6c95433047
+
 x-build: &build
   context: .
-  args: &build-args
+  args:
     NATIVE_IMAGE_OPTS: ${NATIVE_IMAGE_OPTS:-}
 
 services:
@@ -114,11 +118,8 @@ services:
       EID_CLIENT_SECRET: A_local_eid_secret
 
   identity-provider-migrate:
-    build:
-      context: https://github.com/the-backend-project/backend.git#main
-      dockerfile: modules/apps/identity-provider/api/Dockerfile
-      args: *build-args
-    image: ncpeh-identity-provider
+    image: *identity-provider-image
+    platform: linux/amd64
     command: migrate
     depends_on:
       database-init:
@@ -134,7 +135,8 @@ services:
   # The identity provider of the backend project, which issues the access tokens of the contact points, the citizen
   # portal and the doctors, who sign in with the eID stub as its upstream provider
   identity-provider:
-    image: ncpeh-identity-provider
+    image: *identity-provider-image
+    platform: linux/amd64
     network_mode: service:sources
     # Fails if what it needs at startup, e.g. the keys of the identity provider, doesn't answer yet
     restart: on-failure

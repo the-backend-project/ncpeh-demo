@@ -46,6 +46,7 @@ modules/apps/
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
 modules/tools/
   diagrams/     ncpeh-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
+  deploy/       ncpeh-deploy: the Pulumi program deploying the demo to Azure Functions, see Deploying to Azure
 ```
 
 The portal and the treatment app stand in for systems of their own: they don't depend on the domain, only on what the
@@ -109,7 +110,10 @@ purpose, and which sections it had, with no health information. Its header `mess
 sends a record again, lets the consumer deduplicate it.
 
 The citizen portal logs each disclosure in the access log of the patient, an entity created with the first one, and
-answers the log with `GET /patients/{identifier}/disclosures`. A patient whose summary has never been disclosed has no
+answers the log with `GET /patients/{identifier}/disclosures`. It consumes the disclosures with a consumer of its own,
+or, on Azure Functions, where it scales to zero and the consumer would stop with it, the Functions host consumes them
+with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION` and posts them to the portal, which takes them
+into the same Kafka inbox with `KafkaTriggerFilter` of transport-kafka (see [Deploying to Azure](#deploying-to-azure)). A patient whose summary has never been disclosed has no
 log, and the lookup is answered with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't
 exist.
 
@@ -175,8 +179,9 @@ The real MyHealth@EU works differently, and the demo simplifies it:
 
 The libraries are released to GitHub Packages, which Maven reads with a token, as for the
 [backend project](https://the-backend-project.github.io/backend/getting-started/#getting-the-libraries-from-github-packages).
-ncpeh-demo reads from two repositories of it, `github` for the backend libraries and `github-transport-kafka` for the
-Kafka transport, so add a server with your token for each to `~/.m2/settings.xml`. Then build and test it:
+ncpeh-demo reads from three repositories of it, `github` for the backend libraries, `github-transport-kafka` for the
+Kafka transport and `github-deploy-azure` for [deploy-azure](https://github.com/the-backend-project/deploy-azure), so
+add a server with your token for each to `~/.m2/settings.xml`. Then build and test it:
 
 ```shell
 bin/start-mssql.sh   # SQL Server on port 11433, for the tests
@@ -196,8 +201,8 @@ class, method or resource missing from the image, add it there.
 ## Running
 
 `compose.yaml` runs the whole demo with Docker Compose: the API, the stubs, the citizen portal, the treatment app, the
-[identity provider](https://the-backend-project.github.io/backend/identity-provider/), built from the main branch of the
-backend repository, a Kafka broker and SQL Server. The images are built from the jars:
+[identity provider](https://the-backend-project.github.io/backend/identity-provider/), whose image a release of the
+backend project publishes, a Kafka broker and SQL Server. The images of the other processes are built from the jars:
 
 ```shell
 mvn package -DskipTests
@@ -239,6 +244,147 @@ memory, as its executable carries the FHIR model and packages of the validator. 
 give `docker build` its `Dockerfile`, from the repository root:
 `docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
 
+The identity provider's image is pinned by digest in `compose.yaml`, which `bin/generate-keys.sh` reads too. It is built
+for `linux/amd64` only, so on an arm64 machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
+
+CI builds each image in a job of its own, in quick build mode (`-Ob`), and a last job runs them together and checks them
+with `bin/check-compose.sh`. The jars are byte for byte the same from one build to the next, as the POM sets
+`project.build.outputTimestamp`, so an image is kept in the GitHub Actions cache under a hash of its `Dockerfile`, its
+jars and the options of `native-image`, and is only built again when one of them changes.
+
+## Releasing
+
+A release publishes the images of the processes to the GitHub Container Registry, so that a deployment takes an image
+built by CI for a known version instead of building one. Someone who can write to the repository makes it from `main`,
+once the build of `main` has passed, by creating a GitHub release whose tag is the version, without a `v`. The workflow
+`release.yml` then sets the version of the modules to the tag, builds the jars, and builds and pushes each image for
+`linux/amd64`, without quick build mode, labelled with the repository and the version:
+
+| Image | Built from |
+|---|---|
+| `ghcr.io/the-backend-project/ncpeh-api:<version>` | `modules/apps/ncpeh/api` |
+| `ghcr.io/the-backend-project/ncpeh-sources:<version>` | `modules/apps/sources` |
+| `ghcr.io/the-backend-project/ncpeh-portal:<version>` | `modules/apps/portal` |
+| `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
+
+The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
+by which a deployment pins the image it runs, as a tag can be pushed again. If an image fails to build, re-run the
+failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
+of the four packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend
+project.
+
+The identity provider isn't built from this repository: the backend project publishes its image with its own releases
+(see [The images of a release](https://the-backend-project.github.io/backend/deployment/#the-images-of-a-release)).
+
+## Deploying to Azure
+
+`modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
+`FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
+identity provider, is a function app of its own on the Flex Consumption plan, with a serverless Azure SQL database of
+its own but for the stubs, which keep nothing. The disclosures go through [Event
+Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), which speaks Kafka, in place of a
+Kafka broker. Read deploy-azure's README for what it deploys for each app, and how.
+
+| App | Database | Is given the URL of | Event Hubs |
+|---|---|---|---|
+| The stubs | No | Its own, as the issuer of the eID stub | |
+| The identity provider | Yes | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
+| The API | Yes | The identity provider, and the national services | Publishes the disclosures with the Kafka outbox |
+| The treatment app | Yes | The identity provider, and the API | |
+| The citizen portal | Yes | The identity provider | The Functions host consumes the disclosures with a Kafka trigger, and posts them to it |
+
+The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given
+the other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document
+of the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
+deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose.
+`AppsTest` checks what each app is given, under Pulumi's mocks.
+
+### Deploying
+
+The requirements are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of
+[its requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs included, in a
+subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can create Azure SQL
+servers. From the repository root:
+
+```shell
+mvn package -DskipTests
+bin/build-azure-images.sh                         # the images, for linux/amd64
+bin/configure-azure.sh demo                       # a stack named demo in swedencentral, with its keys and secrets
+pulumi --cwd modules/tools/deploy --stack demo up
+```
+
+`bin/build-azure-images.sh` builds the images for `linux/amd64`, which Azure Functions runs, tagged `amd64`. On an arm64
+machine, such as a Mac with Apple Silicon, they are built under emulation, which takes long, the API's in particular:
+building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what `bin/generate-keys.sh` makes for Compose,
+the signing keys of the identity provider and the key of `ncp-se`, and the secrets: of the bootstrap client, of the
+identity provider at the eID stub, and of the clients `treatment` and `citizen-portal`, which the identity provider
+imports with their BCrypt hashes. They are kept in the stack's configuration, the keys and secrets encrypted, and only
+those missing are made when it is run again.
+
+To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
+configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
+a tag can be pushed again. The deployment pulls an image for `linux/amd64` if it isn't in the local Docker engine, also
+on an arm64 machine. The identity provider's image is still built by `bin/build-azure-images.sh`, or taken from a
+release of the backend project that publishes it, `ghcr.io/the-backend-project/identity-provider-api`.
+
+```shell
+pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
+```
+
+and likewise `sourcesImage`, `portalImage`, `treatmentImage` and `identityProviderImage`. Setting an image of another
+digest and running `pulumi up` again redeploys that app, and migrates its database if it has one.
+
+Then sign in as a doctor at the treatment app, `pulumi --cwd modules/tools/deploy --stack demo stack output
+treatmentUrl`, or ask for a summary as `ncp-se`:
+
+```shell
+cd modules/tools/deploy
+java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary \
+  "$(pulumi stack output identityProviderUrl --stack demo)" "$(pulumi stack output apiUrl --stack demo)" ncp-se \
+  "$(pulumi config get ncpClientKey --stack demo)" 14835840264
+```
+
+`pulumi destroy` deletes it all again.
+
+| Key | Default | Description |
+|---|---|---|
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage`, `identityProviderImage` | `ncpeh-api:amd64`, … | The images of the apps, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
+| `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
+| `databaseAutoPauseDelay` | `60` | Minutes without connections before a database pauses, at least 15, or `-1` to never pause |
+| `alertEmails` | `[]` | Email addresses notified of the alerts on events of severity warning, error and critical |
+| `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
+| `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
+| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewalls of the databases |
+
+The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`.
+
+### Costs
+
+Most of it scales to zero: the function apps cost only while they handle requests, and the databases' compute only
+while they have connections, as they pause after an hour without. Five resources have a fixed price: the Event Hubs
+namespace, of the Standard tier, the lowest with the Kafka endpoint, and the container registries of the Basic tier, one
+for each of the four apps with a database, which their migrate admin processes pull the images from. See deploy-azure's
+[limitations](https://github.com/the-backend-project/deploy-azure#limitations).
+
+### Not tried yet
+
+The deployment has not run in Azure yet. What may need attention when it does:
+
+- **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
+  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume their databases, which can
+  take a minute. The first requests may then fail or time out. Setting `databaseAutoPauseDelay` to `-1` keeps the
+  databases running, at the price of their compute.
+- **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
+  most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
+  scaled to zero.
+- **Event Hubs.** The API connects with SASL `PLAIN` over TLS and the connection string of an authorization rule,
+  which transport-kafka tests in a native image against a broker of its own, but which hasn't been tried against Event
+  Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's `KafkaTriggerFilter` is tested
+  with invocations written as the host writes them, also in its native image.
+- **`ncp-se` is registered once.** New keys in the stack's configuration aren't taken, as its client id is taken.
+  Destroy the stack to change them.
+
 ## Gaps
 
 - **Not MyHealth@EU.** See [MyHealth@EU today](#myhealtheu-today).
@@ -251,8 +397,8 @@ give `docker build` its `Dockerfile`, from the repository root:
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
-- **Not deployed to Azure yet**: the API, the portal and the treatment app as Azure Functions, and Event Hubs in place of
-  Kafka, are to come.
+- **Not tried in Azure yet**: the deployment to Azure Functions, with Event Hubs in place of Kafka, has been written
+  and tested locally, but not run in Azure (see [Not tried yet](#not-tried-yet)).
 
 ## Sammendrag på norsk
 
@@ -272,3 +418,8 @@ Hver utlevering publiseres til Kafka, og en innbyggerportal fører den i pasient
 hvem som har sett sammendraget. Kontaktpunktene i andre land autentiseres med `private_key_jwt` og får tilgangstokener
 bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for helsepersonell i utlandet logger dem inn med
 OpenID Connect og slår opp sammendrag gjennom API-et.
+
+Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, med Event Hubs i stedet
+for Kafka. Det er ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry,
+slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et
+image fra en release av backend-prosjektet.

@@ -24,7 +24,8 @@
 
   <properties>
     <backend.version>0.5.0</backend.version>
-    <transport-kafka.version>0.1.0</transport-kafka.version>
+    <transport-kafka.version>0.3.0</transport-kafka.version>
+    <deploy-azure.version>0.3.0</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
     <hapi-fhir.version>9.0.1</hapi-fhir.version>
     <!-- The GraalVM of the Dockerfiles, whose SDK the Feature of the domain is built against -->
@@ -32,10 +33,13 @@
     <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
     <!-- An application, not a library -->
     <maven.deploy.skip>true</maven.deploy.skip>
+    <!-- Makes the jars byte for byte the same from one build to the next, so that the build of pull requests and main
+         can skip the native build of an image whose jars haven't changed (see build.yml). Any fixed time will do. -->
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
   </properties>
 
-  <!-- The backend libraries and the Kafka transport are published to GitHub Packages, which needs a token with
-       read:packages also for a public package: see the README -->
+  <!-- The backend libraries, the Kafka transport and deploy-azure are published to GitHub Packages, which needs a token
+       with read:packages also for a public package: see the README -->
   <repositories>
     <repository>
       <id>github</id>
@@ -47,6 +51,13 @@
     <repository>
       <id>github-transport-kafka</id>
       <url>https://maven.pkg.github.com/the-backend-project/transport-kafka</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
+      <id>github-deploy-azure</id>
+      <url>https://maven.pkg.github.com/the-backend-project/deploy-azure</url>
       <snapshots>
         <enabled>false</enabled>
       </snapshots>
@@ -112,8 +123,18 @@
       </dependency>
       <dependency>
         <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>kafka-functions</artifactId>
+        <version>${transport-kafka.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
         <artifactId>kafka-common</artifactId>
         <version>${transport-kafka.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend.deploy</groupId>
+        <artifactId>deploy-azure</artifactId>
+        <version>${deploy-azure.version}</version>
       </dependency>
       <dependency>
         <groupId>org.jetbrains.kotlin</groupId>

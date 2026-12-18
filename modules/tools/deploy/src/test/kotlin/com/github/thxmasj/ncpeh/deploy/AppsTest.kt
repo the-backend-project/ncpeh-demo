@@ -1,0 +1,197 @@
+package com.github.thxmasj.ncpeh.deploy
+
+import com.github.thxmasj.backend.deploy.EventHubsAccess
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs
+import com.github.thxmasj.backend.deploy.FunctionsAppName
+import com.google.gson.JsonParser
+import com.pulumi.core.Output
+import com.pulumi.resources.ComponentResourceOptions
+import com.pulumi.test.Mocks
+import com.pulumi.test.PulumiTest
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+
+/// What each app is given, with the URLs of the others, under Pulumi's mocks, which give every name the suffix
+/// `k3x9q0ab` and every authorization rule of Event Hubs the same keys. Nothing is deployed: `FunctionsApp`, which
+/// would run Docker and the Azure CLI, isn't made.
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AppsTest {
+
+  private val namespace = "/subscriptions/0000/resourceGroups/ncpeh-events1234/providers/Microsoft.EventHub/namespaces/ncpeh-events5678"
+  private val connectionString = "Endpoint=sb://ncpeh-events5678.servicebus.windows.net/;SharedAccessKeyName=r;SharedAccessKey=k"
+  private val settings = Settings(
+    images = Settings.Images("api:amd64", "sources:amd64", "portal:amd64", "treatment:amd64", "idp:amd64"),
+    signingKeys = Output.of("""{"keys":[]}"""),
+    bootstrapClientSecret = Output.of("bootstrap-secret"),
+    eidClientSecret = Output.of("eid-secret"),
+    treatmentClientSecret = Output.of("treatment-secret"),
+    treatmentClientSecretHash = "\$2a\$10\$treatment",
+    citizenPortalClientSecretHash = "\$2a\$10\$portal",
+    ncpClientKey = Output.of("ncp-key"),
+    ncpJwks = """{"keys":[]}""",
+    professionalOrganisation = "Karolinska University Hospital (demo)",
+    apiInstanceMemory = 4096,
+    autoPauseDelay = null,
+    deployerIp = "192.0.2.1",
+    alertEmails = listOf("ops@example.com"),
+    alertFrequency = null,
+  )
+
+  /// The environment of each app, by the app's image, with its outputs and secrets resolved
+  private val environments = mutableMapOf<String, Map<String, String>>()
+  private val args = mutableMapOf<String, FunctionsAppArgs>()
+
+  private fun url(app: String) = "https://$app-k3x9q0ab.azurewebsites.net"
+
+  @BeforeAll
+  fun setUp() {
+    val mocks = object : Mocks {
+      override fun newResourceAsync(args: Mocks.ResourceArgs): CompletableFuture<Mocks.ResourceResult> {
+        val outputs = HashMap(args.inputs)
+        if (args.type == "random:index/randomString:RandomString")
+          outputs["result"] = "k3x9q0ab"
+        outputs.putIfAbsent("name", args.name)
+        return CompletableFuture.completedFuture(Mocks.ResourceResult.of(Optional.of(args.name + "-id"), outputs))
+      }
+
+      override fun callAsync(args: Mocks.CallArgs): CompletableFuture<Map<String, Any>> =
+        CompletableFuture.completedFuture(mapOf("primaryConnectionString" to connectionString))
+    }
+    PulumiTest.withMocks(mocks).runTest { _ ->
+      val name = { app: String -> FunctionsAppName(app, ComponentResourceOptions.Empty).url() }
+      val apps = Apps(
+        Apps.Urls(name("ncpeh-idp"), name("ncpeh-sources"), name("ncpeh-api"), name("ncpeh-treatment")),
+        settings,
+        EventHubsAccess("ncpeh-api", Output.of(namespace), ComponentResourceOptions.Empty),
+        EventHubsAccess("ncpeh-portal", Output.of(namespace), ComponentResourceOptions.Empty),
+      )
+      for (app in listOf(apps.sources, apps.identityProvider, apps.api, apps.treatment, apps.portal)) {
+        args[app.image()] = app
+        val environment = app.environment()
+        val outputs = environment.outputs().entries.toList()
+        Output.tuple(Output.all(outputs.map { it.value }), environment.secrets()).applyValue { t ->
+          environments[app.image()] = environment.variables() + outputs.map { it.key }.zip(t.t1!!).toMap() + t.t2!!
+          null
+        }
+      }
+    }.throwOnError()
+  }
+
+  @AfterAll
+  fun cleanUp() {
+    PulumiTest.cleanup()
+  }
+
+  @Test
+  fun `the stubs have no database, one instance, and are the eID's issuer`() {
+    val sources = args.getValue("sources:amd64")
+    assertThat(sources.database()).isNull()
+    assertThat(sources.scale().maximumInstanceCount()).isEqualTo(1)
+    assertThat(environments["sources:amd64"]).isEqualTo(mapOf(
+      "EID_ISSUER" to "${url("ncpeh-sources")}/eid",
+      "EID_CLIENT_ID" to "idp",
+      "EID_CLIENT_SECRET" to "eid-secret",
+    ))
+  }
+
+  @Test
+  fun `the identity provider signs in with the eID, and imports the treatment app with its redirect URI`() {
+    val idp = args.getValue("idp:amd64")
+    assertThat(idp.database()!!.role()).isEqualTo("IdentityProvider")
+    assertThat(idp.environment().urlVariables()).containsExactly("ISSUER")
+    assertThat(idp.environment().secrets()).isNotNull()
+    val environment = environments.getValue("idp:amd64")
+    assertThat(environment).containsAllEntriesOf(mapOf(
+      "UPSTREAM_ISSUER" to "${url("ncpeh-sources")}/eid",
+      "UPSTREAM_CLIENT_ID" to "idp",
+      "UPSTREAM_CLIENT_SECRET" to "eid-secret",
+      "BOOTSTRAP_CLIENT_ID" to "admin",
+      "BOOTSTRAP_CLIENT_SECRET" to "bootstrap-secret",
+      "SIGNING_KEYS" to """{"keys":[]}""",
+    ))
+    val clients = JsonParser.parseString(environment.getValue("CLIENTS")).asJsonArray
+    val treatment = clients.map { it.asJsonObject }.single { it["client_id"].asString == "treatment" }
+    assertThat(treatment["secret_hash"].asString).isEqualTo("\$2a\$10\$treatment")
+    assertThat(treatment["redirect_uris"].asJsonArray.single().asString).isEqualTo("${url("ncpeh-treatment")}/callback")
+    assertThat(treatment["grant_types"].asJsonArray.single().asString).isEqualTo("authorization_code")
+    val portal = clients.map { it.asJsonObject }.single { it["client_id"].asString == "citizen-portal" }
+    assertThat(portal["scope"].asString).isEqualTo("access-log")
+  }
+
+  @Test
+  fun `the secrets of the identity provider aren't given to its migrate admin process`() {
+    // Only the secrets are left out of the migration, so the outputs and variables must not hold any
+    val idp = args.getValue("idp:amd64").environment()
+    assertThat(idp.outputs().keys + idp.variables().keys)
+      .doesNotContain("SIGNING_KEYS", "BOOTSTRAP_CLIENT_SECRET", "UPSTREAM_CLIENT_SECRET", "BOOTSTRAP_CLIENT_ID")
+  }
+
+  @Test
+  fun `the API knows the identity provider and the national services, and publishes to Event Hubs`() {
+    val api = args.getValue("api:amd64")
+    assertThat(api.database()!!.role()).isEqualTo("NcpehApi")
+    assertThat(api.database()!!.deployerIp()).isEqualTo("192.0.2.1")
+    assertThat(api.scale().instanceMemory()).isEqualTo(4096)
+    assertThat(api.environment().urlVariables()).containsExactly("API_URL")
+    assertThat(environments["api:amd64"]).isEqualTo(mapOf(
+      "TOKEN_ISSUER" to url("ncpeh-idp"),
+      "REGISTER_URL" to "${url("ncpeh-sources")}/register/Patient",
+      "RECORD_URL" to "${url("ncpeh-sources")}/record/critical-information",
+      "MEDICATIONS_URL" to "${url("ncpeh-sources")}/medications/MedicationStatement",
+      "KAFKA_TOPIC" to "ncpeh.disclosures",
+      "KAFKA_BOOTSTRAP_SERVERS" to "ncpeh-events5678.servicebus.windows.net:9093",
+      "KAFKA_SECURITY_PROTOCOL" to "SASL_SSL",
+      "KAFKA_SASL_MECHANISM" to "PLAIN",
+      "KAFKA_SASL_JAAS_CONFIG" to "org.apache.kafka.common.security.plain.PlainLoginModule required " +
+        "username=\"\$ConnectionString\" password=\"$connectionString\";",
+    ))
+  }
+
+  @Test
+  fun `the treatment app signs doctors in at the identity provider and asks the API as ncp-se`() {
+    val treatment = args.getValue("treatment:amd64")
+    assertThat(treatment.database()!!.role()).isEqualTo("NcpehTreatment")
+    assertThat(treatment.environment().urlVariables()).containsExactly("URL")
+    assertThat(environments["treatment:amd64"]).isEqualTo(mapOf(
+      "ISSUER" to url("ncpeh-idp"),
+      "NCPEH_URL" to url("ncpeh-api"),
+      "CLIENT_ID" to "treatment",
+      "CLIENT_SECRET" to "treatment-secret",
+      "NCP_CLIENT_ID" to "ncp-se",
+      "NCP_CLIENT_KEY" to "ncp-key",
+      "PROFESSIONAL_ORGANISATION" to "Karolinska University Hospital (demo)",
+    ))
+  }
+
+  @Test
+  fun `the Functions host delivers the disclosures to the portal with the trigger of its function`() {
+    val portal = args.getValue("portal:amd64")
+    assertThat(portal.database()!!.role()).isEqualTo("NcpehPortal")
+    assertThat(environments.getValue("portal:amd64")).containsAllEntriesOf(mapOf(
+      "TOKEN_ISSUER" to url("ncpeh-idp"),
+      "KAFKA_TOPIC" to "ncpeh.disclosures",
+      "DISCLOSURES_FUNCTION" to "disclosures",
+      "EVENTHUBS_KAFKA_BROKERS" to "ncpeh-events5678.servicebus.windows.net:9093",
+      "EVENTHUBS_CONNECTION_STRING" to connectionString,
+    ))
+    // No Kafka client of its own, which would need the bootstrap servers
+    assertThat(environments.getValue("portal:amd64")).doesNotContainKey("KAFKA_BOOTSTRAP_SERVERS")
+    val function = portal.functions().definitions().single()
+    assertThat(function.name()).isEqualTo("disclosures")
+    val trigger = JsonParser.parseString(function.functionJson()).asJsonObject["bindings"].asJsonArray.single().asJsonObject
+    assertThat(trigger["topic"].asString).isEqualTo("ncpeh.disclosures")
+    assertThat(trigger["consumerGroup"].asString).isEqualTo("ncpeh-portal")
+    assertThat(trigger["dataType"].asString).isEqualTo("string")
+    assertThat(portal.functions().hostExtensions()).containsKey("kafka")
+  }
+
+  @Test
+  fun `every app is alerted to the same addresses`() {
+    assertThat(args.values.map { it.alerts().emails() }).allSatisfy { assertThat(it).containsExactly("ops@example.com") }
+  }
+}
