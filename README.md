@@ -286,6 +286,52 @@ its own but for the stubs, which keep nothing. The disclosures go through [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), which speaks Kafka, in place of a
 Kafka broker. Read deploy-azure's README for what it deploys for each app, and how.
 
+```mermaid
+flowchart TB
+  professional(["Health professional abroad"])
+  ncp(["Contact point of another country"])
+  citizen(["Citizen, through a portal of their own country"])
+
+  subgraph azure["Azure"]
+    treatment["Treatment app<br/>ncpeh-treatment"]
+    idp["Identity provider<br/>ncpeh-idp"]
+    api["API<br/>ncpeh-api"]
+    sources["Stubs<br/>ncpeh-sources<br/>national services, eID"]
+    eh{{"Event Hubs<br/>ncpeh.disclosures"}}
+    portal["Citizen portal<br/>ncpeh-portal"]
+    treatmentdb[("Azure SQL")]
+    idpdb[("Azure SQL")]
+    apidb[("Azure SQL")]
+    portaldb[("Azure SQL")]
+  end
+
+  professional --> treatment
+  ncp -- "token, DPoP" --> idp
+  ncp -- "summaries" --> api
+  citizen -- "token, as citizen-portal" --> idp
+  citizen -- "access logs" --> portal
+  treatment -- "signs doctors in,<br/>token as ncp-se, DPoP" --> idp
+  treatment -- "summaries" --> api
+  idp -- "signs doctors in" --> sources
+  api -- "keys" --> idp
+  api -- "national services" --> sources
+  api -- "disclosures,<br/>Kafka outbox" --> eh
+  eh -- "Kafka trigger" --> portal
+  portal -- "keys" --> idp
+  treatment --- treatmentdb
+  idp --- idpdb
+  api --- apidb
+  portal --- portaldb
+```
+
+Each app in Azure is a function app on the Flex Consumption plan, and each, like the Event Hubs namespace, is in a
+resource group of its own. Left out of the diagram: each app's storage account, Application Insights and alerts, and,
+for an app with a database, its container registry and the migrate admin process in Container Instances, which
+deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and
+the deploying machine, which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's
+portal: the portal of their country, which it stands in for, would look up their access log with a token of the client
+`citizen-portal`.
+
 | App | Database | Is given the URL of | Event Hubs |
 |---|---|---|---|
 | The stubs | No | Its own, as the issuer of the eID stub | |
@@ -420,6 +466,7 @@ bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for helsepers
 OpenID Connect og slår opp sammendrag gjennom API-et.
 
 Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, med Event Hubs i stedet
-for Kafka. Det er ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry,
-slik at en installasjon kan bruke imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et
-image fra en release av backend-prosjektet.
+for Kafka. Diagrammet under [Deploying to Azure](#deploying-to-azure) viser hvordan delene henger sammen der. Det er
+ikke prøvd i Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry, slik at en
+installasjon kan bruke imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et image fra en
+release av backend-prosjektet.
