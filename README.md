@@ -311,6 +311,7 @@ flowchart TB
     sources["Stubs<br/>ncpeh-sources<br/>national services, eID"]
     portal["Citizen portal<br/>ncpeh-portal"]
     db[("Azure SQL<br/>a schema for each app")]
+    vaults@{ shape: st-rect, label: "Key Vaults<br/>one for each app,<br/>with its secrets" }
   end
 
   professional --> treatment
@@ -329,12 +330,14 @@ flowchart TB
   idp --- db
   api --- db
   portal --- db
+  api ~~~ vaults
 ```
 
 Each app in Azure is a function app on the Flex Consumption plan, and each, like the database, is in a resource group of
 its own. With `disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place
-of the arrow from the API to the portal. Left out of the diagram: each app's storage account, Key Vault, Application
-Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, with the
+of the arrow from the API to the portal. Each app reads its secrets from its own Key Vault, which the stack of Key Vaults
+stands for, without an arrow from each app. Left out of the diagram: each app's storage account, Application Insights
+and alerts, and, for an app with a database, its migrate admin process in Container Instances, with the
 container registry it is run from, which deploy-azure's [What is
 deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and the deploying machine,
 which runs `pulumi up` and `compose/register-clients.sh`. Citizens don't sign in to the demo's portal: the portal of
