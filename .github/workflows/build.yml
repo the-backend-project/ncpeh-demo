@@ -46,7 +46,7 @@ jobs:
   # they would need more memory than it has. Built in quick build mode (-Ob), as the jobs below only check that the
   # images run, together, as in compose.yaml. An image whose jars haven't changed is taken from the cache instead of
   # being built: the jars are byte for byte the same from one build to the next, as the POM sets
-  # project.build.outputTimestamp. The image is passed on to the job compose as an artifact.
+  # project.build.outputTimestamp. The image is passed on to the job images as an artifact.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -117,12 +117,19 @@ jobs:
           retention-days: 1
 
   # Runs the images together, as in compose.yaml, with the image of the identity provider that the backend project
-  # publishes, and checks that they answer
-  compose:
+  # publishes, and checks that they answer. It is the check the rules of main require, for the jobs above too: it runs
+  # also when one of them failed, and fails then, as a required check that is skipped would count as passed.
+  images:
     needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Check that every image was built
+        if: needs.image.result != 'success'
+        run: |
+          echo "::error::An image failed to build: see the jobs image"
+          exit 1
       - name: Checkout
         uses: actions/checkout@v7
       - name: Set up Java
