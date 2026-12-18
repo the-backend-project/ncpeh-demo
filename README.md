@@ -411,22 +411,21 @@ The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pul
 ### Costs
 
 Most of it scales to zero: the function apps cost only while they handle requests, and the database is free, within
-the monthly limit of the free offer. The container registry, of the Basic tier, which the migrate admin processes pull
-the images from, has a fixed price, and, with `disclosures` set to `kafka`, the Event Hubs namespace, of the Standard
-tier, the lowest with the Kafka endpoint. See deploy-azure's
+the monthly limit of the free offer. The container registry, which the migrate admin processes pull the images from,
+has a fixed price, and so has, with `disclosures` set to `kafka`, the Event Hubs namespace. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
 What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
 defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not tried yet](#not-tried-yet)):
 
-| What | Price | A month |
-|---|---|---|
-| The container registry | $0.17 a day | $5 |
-| The alerts, three for each app, every 15 minutes | | A few dollars |
-| The database, serverless | Free, within the limit of the free offer | $0 |
-| The function apps, on the Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
-| Key Vaults, Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
-| The Event Hubs namespace, one throughput unit, with `disclosures` set to `kafka` | $0.03 an hour | $22 |
+| What | Plan or tier | Price | A month |
+|---|---|---|---|
+| The container registry | Basic | $0.17 a day | $5 |
+| The alerts, three for each app, every 15 minutes | | | A few dollars |
+| The database | General Purpose, serverless, Gen5 | Free, within the limit of the free offer | $0 |
+| The function apps | Flex Consumption | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| Key Vaults, Application Insights, storage accounts, Container Instances | Key Vaults: Standard. Storage accounts: Standard, locally redundant | | Cents, within the 5 GB of logs a month that are free |
+| The Event Hubs namespace, one throughput unit, with `disclosures` set to `kafka` | Standard, the lowest with the Kafka endpoint | $0.03 an hour | $22 |
 
 Unused or used, it costs around $5 to $8 a month, most of it the registry, and $22 more with Event Hubs.
 
