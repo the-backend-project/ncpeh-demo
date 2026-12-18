@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.deploy
 
 import com.github.thxmasj.backend.deploy.ContainerRegistry
+import com.github.thxmasj.backend.deploy.DeploymentDiagram
 import com.github.thxmasj.backend.deploy.EventHubs
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsApp
@@ -36,6 +37,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 /// Usage:
 ///
 /// - Run by Pulumi, with no arguments, from `Pulumi.yaml`.
+/// - `java -jar target/ncpeh-deploy.jar diagram <file> [<stack>]` draws the deployment diagram of the stack, or of the
+///   stack selected, as SVG into the file, with the nodes outside Azure, under Pulumi's mocks. Run in the directory of
+///   `Pulumi.yaml`, as it reads the stack's configuration with `pulumi config --show-secrets`, which needs the stack's
+///   secrets provider. Used by `bin/draw-diagrams.sh`.
 /// - `java -jar target/ncpeh-deploy.jar hash-secret` prints the BCrypt hash of the secret on standard input, which the
 ///   identity provider imports a client with. Used by `bin/configure-azure.sh`.
 object Deploy {
@@ -44,13 +49,20 @@ object Deploy {
   fun main(args: Array<String>) {
     when (args.firstOrNull()) {
       null -> Pulumi.run(::stack)
+      "diagram" if args.size in 2..3 -> {
+        val diagram = diagram()
+        (if (args.size == 3) diagram.stack(args[2]) else diagram).draw(Path.of(args[1]))
+      }
       "hash-secret" -> println(BCryptPasswordEncoder().encode(readln()))
       else -> {
-        System.err.println("Usage: ncpeh-deploy [hash-secret]")
+        System.err.println("Usage: ncpeh-deploy [diagram <file> [<stack>] | hash-secret]")
         exitProcess(2)
       }
     }
   }
+
+  /// The deployment diagram of the program, with the nodes outside Azure
+  internal fun diagram(): DeploymentDiagram = DeploymentDiagram.of(::stack).outside(OUTSIDE)
 
   private fun stack(ctx: Context) {
     val settings = Settings.of(ctx.config())
@@ -114,6 +126,25 @@ object Deploy {
     ctx.export("databaseId", database.databaseId())
     ctx.export("registryId", registry.registryId())
   }
+
+  /// The nodes of the deployment diagram outside Azure, above it, ordered from left to right as the apps they call: the
+  /// treatment app, the API and the portal. They reach the function apps by their aliases, as `ncpeh_api`, and the SQL
+  /// server as `ncpeh_db`.
+  private val OUTSIDE = """
+    node "Browser of a health professional abroad" <<device>> as browser
+    node "Contact point of another country" <<system>> as ncp
+    node "Citizen portal of another country" <<system>> as citizen
+    node "**Deploying machine**\n----\n<<artifact>> ncpeh-deploy, run by Pulumi\n<<artifact>> register-clients.sh" <<device>> as deployer
+    browser -[hidden]right- ncp
+    ncp -[hidden]right- citizen
+    browser --> ncpeh_treatment : HTTPS
+    ncp --> ncpeh_api : HTTPS
+    ncp --> ncpeh_idp : HTTPS
+    citizen --> ncpeh_portal : HTTPS
+    citizen --> ncpeh_idp : HTTPS
+    deployer --> ncpeh_idp : HTTPS
+    deployer --> ncpeh_db : TDS
+    """.trimIndent()
 
   /// Deployed after the resources
   private fun after(vararg resources: Resource): ComponentResourceOptions =
