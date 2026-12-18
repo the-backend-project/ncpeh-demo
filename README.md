@@ -1,17 +1,23 @@
 # ncpeh-demo
 
-A demo of a National Contact Point for eHealth (NCPeH), for Norway as the country of affiliation: it shares the
-Patient Summaries of Norwegian patients with health professionals in other countries of
+[Les på norsk](README.nb.md)
+
+**What it is:** a demo of a National Contact Point for eHealth (NCPeH) for Norway, as the country of affiliation: it
+shares the Patient Summaries of Norwegian patients with health professionals in other countries of
 [MyHealth@EU](https://health.ec.europa.eu/ehealth-digital-health-and-care/electronic-cross-border-health-services_en),
 as [FHIR R4](https://hl7.org/fhir/R4/) documents of the
-[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) profiles.
+[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) profiles. It demonstrates the capabilities of
+[The Backend Project](https://the-backend-project.github.io/backend/): the event log as the audit trail, the HTTP inbox
+and outbox, the Kafka transport, the identity provider with DPoP-bound tokens, native images, and the deployment to
+Azure Functions.
 
-> **This is a demo, not Norway's contact point.** The national services it asks are stubs with made-up patients, and
-> it is not connected to MyHealth@EU. See [MyHealth@EU today](#myhealtheu-today) for how it differs from the real
-> infrastructure, and [Gaps](#gaps) for what is left out.
+**What it isn't:** Norway's contact point, or connected to MyHealth@EU. The national services and the eID are stubs with
+made-up patients, and it differs from the real infrastructure, which exchanges CDA documents over IHE XCPD and XCA, with
+SAML assertions and the certificates of the eHDSI PKI. See [MyHealth@EU today](#myhealtheu-today) for how it differs,
+and [Gaps](#gaps) for what is left out.
 
-It is written in Kotlin on the libraries of [the backend project](https://the-backend-project.github.io/backend/),
-with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
+It is written in Kotlin on the libraries of The Backend Project, with the
+[HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/) and the Kafka transport of
 [transport-kafka](https://github.com/the-backend-project/transport-kafka). What it shows:
 
@@ -498,28 +504,3 @@ The deployment has not run in Azure yet. What may need attention when it does:
 - **Not tried in Azure yet**: the deployment to Azure Functions, with HTTP, or Event Hubs, in place of Kafka, has been
   written and tested locally, but not run in Azure (see [Not tried yet](#not-tried-yet)).
 
-## Sammendrag på norsk
-
-ncpeh-demo er en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge. Det deler pasientsammendrag for
-norske pasienter med helsepersonell i andre land i MyHealth@EU, som FHIR-dokumenter etter de europeiske profilene for
-pasientsammendrag (European Patient Summary). Det er ikke Norges kontaktpunkt: de nasjonale tjenestene det spør, som
-folkeregisteret, kjernejournalen og legemiddellisten, er stubber med oppdiktede pasienter.
-
-Hver forespørsel om et sammendrag er en entitet med en hendelseslogg som er revisjonssporet: hvem som spurte etter
-hvilken pasient, fra hvilket land og med hvilket formål, hvilke tjenester som svarte, og hva som ble utlevert, eller
-hvorfor ikke. Personopplysninger er maskert der loggen ikke trenger dem. De nasjonale tjenestene spørres med korte
-tidsavbrudd, siden legen i utlandet venter: svarer en tjeneste ikke, sier sammendragets seksjoner at opplysningene ikke
-er tilgjengelige. Problemene er kodet i ICPC-2 og omkodet til ICD-10, og sammendraget valideres mot profilene før det
-utleveres.
-
-Hver utlevering publiseres til Kafka, eller leveres over HTTP i Azure, og en innbyggerportal fører den i pasientens
-innsynslogg, slik at pasienten kan se hvem som har sett sammendraget. Kontaktpunktene i andre land autentiseres med
-`private_key_jwt` og får tilgangstokener bundet til nøkkelen sin med DPoP, med landet i tokenet. En webapp for
-helsepersonell i utlandet logger dem inn med OpenID Connect og slår opp sammendrag gjennom API-et.
-
-Demoen kjøres lokalt med Docker Compose, og et Pulumi-program installerer den i Azure Functions, der API-et leverer
-utleveringene til portalen over HTTP i stedet for gjennom Kafka, som ellers ville kostet en fast pris for Event Hubs.
-Diagrammet under [Deploying to Azure](#deploying-to-azure) viser hvordan delene henger sammen der. Det er ikke prøvd i
-Azure ennå. En release publiserer imagene av prosessene til GitHub Container Registry, slik at en installasjon kan bruke
-imager som CI har bygget for en kjent versjon. Identitetsleverandøren hentes som et image fra en release av
-backend-prosjektet.

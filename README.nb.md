@@ -1,0 +1,505 @@
+# ncpeh-demo
+
+[Read in English](README.md)
+
+**Hva det er:** en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge, som pasientenes hjemland (country
+of affiliation): det deler Patient Summary for norske pasienter med helsepersonell i andre land i
+[MyHealth@EU](https://health.ec.europa.eu/ehealth-digital-health-and-care/electronic-cross-border-health-services_en),
+som [FHIR R4](https://hl7.org/fhir/R4/)-dokumenter etter profilene i
+[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/). Det viser hva
+[The Backend Project](https://the-backend-project.github.io/backend/) kan: hendelsesloggen som revisjonsspor,
+HTTP-inboxen og -outboxen, Kafka-transporten, identitetsleverandøren med DPoP-bundne tokener, native images, og
+utrulling til Azure Functions.
+
+**Hva det ikke er:** Norges kontaktpunkt, eller koblet til MyHealth@EU. De nasjonale tjenestene og eID-en er stubber med
+oppdiktede pasienter, og demoen skiller seg fra den virkelige infrastrukturen, som utveksler CDA-dokumenter over IHE
+XCPD og XCA, med SAML-assertions og sertifikater fra eHDSI-PKI-en. Se [MyHealth@EU i dag](#myhealtheu-i-dag) for hvordan
+den skiller seg, og [Mangler](#mangler) for hva som er utelatt.
+
+Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
+[HTTP-inboxen](https://the-backend-project.github.io/backend/http-inbox/),
+[HTTP-outboxen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
+[transport-kafka](https://github.com/the-backend-project/transport-kafka). Dette viser den:
+
+- **Hendelsesloggen er revisjonssporet.** Hver forespørsel om et sammendrag er en entitet, der hendelsene sier hvem som
+  spurte etter hvilken pasients sammendrag, fra hvilket land og med hvilket formål, hvilke nasjonale tjenester som
+  svarte, og hva som ble utlevert, eller hvorfor ikke. Personopplysninger er maskert i hendelsene der loggen ikke
+  trenger dem. Avslag, feil og en nasjonal tjeneste som ikke er tilgjengelig, er Warning-hendelser, for driftens
+  dashbord.
+- **En lege i utlandet venter.** De nasjonale tjenestene spørres med outbox-forespørsler som sendes høyst én gang, med
+  kort tidsavbrudd. En tjeneste som feiler eller er treg, får ikke sammendraget til å feile: seksjonene sier at
+  opplysningene ikke er tilgjengelige.
+- **Pasienten ser hvem som har sett.** Hver utlevering publiseres til Kafka av Kafka-outboxen, og en innbyggerportal
+  konsumerer dem med Kafka-inboxen til en innsynslogg for hver pasient. I Azure leverer API-et dem i stedet til portalen
+  over HTTP, med HTTP-outboxen, slik at utrullingen slipper en Kafka-broker (se [Utleveringer](#utleveringer)).
+
+## Moduler
+
+ncpeh-demo er lagt opp som [backend-prosjektet](https://the-backend-project.github.io/backend/modules/): modulene ligger
+i `modules/`, kontaktpunktet og systemene det snakker med i `modules/apps`, og det bygget kjører i tillegg, i
+`modules/tools`. Kontaktpunktet består av en modul for domenet og en modul for prosessen, slik
+[appene i backend-prosjektet](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) gjør. Hver prosess
+er et image for seg, et native image bygget av `Dockerfile` i modulen.
+
+```
+modules/apps/
+  ncpeh/        kontaktpunktet
+    domain/     ncpeh-domain: forespørslene om sammendrag, de nasjonale tjenestene, sammenstilling, omkoding og
+                validering av sammendragene, et bibliotek uten main-klasse
+    api/        ncpeh-api: FHIR-API-et til kontaktpunktet, og migreringen av skjemaet
+    database/   SQL-en som setter opp den lokale databasen, som compose.yaml kjører
+  sources/      ncpeh-sources: stubber av de nasjonale tjenestene, folkeregisteret, kjernejournalen og
+                legemiddellisten, og av den nasjonale eID-en som helsepersonell logger inn med
+  portal/       ncpeh-portal: innsynsloggene til en innbyggerportal, ført fra utleveringene fra API-et
+  treatment/    ncpeh-treatment: webappen til helsepersonell i utlandet, som slår opp sammendrag gjennom API-et
+modules/tools/
+  diagrams/     ncpeh-diagrams: tegner diagrammene av entitetstypene under til docs/images, kjøres av
+                bin/draw-diagrams.sh
+  deploy/       ncpeh-deploy: Pulumi-programmet som ruller ut demoen til Azure Functions, se Utrulling til Azure,
+                og som også tegner utrullingsdiagrammet
+```
+
+Portalen og behandlingsappen står for egne systemer: de er ikke avhengige av domenet, bare av det kontaktpunktet
+publiserer og svarer.
+
+## En forespørsel om et sammendrag
+
+Helsepersonell i et annet land spør sitt eget lands kontaktpunkt om sammendraget til en norsk pasient, og det spør
+Norges, dette, med `GET /Patient/$summary?identifier=…`. Forespørselen er en entitet av typen `Patient summary request`,
+en inbox-forespørsel deduplisert på meldings-id-en:
+
+![Tilstandene til en forespørsel om et sammendrag](docs/images/com.github.thxmasj.ncpeh.PatientSummaryRequest.svg)
+
+1. **Summary requested.** Forespørselen avslås straks, som `Summary request refused`, hvis landet ikke er en av EU- og
+   EØS-statene, eller formålet ikke er behandling. Ellers spørres folkeregisteret om hvem pasienten er.
+2. **Identifying.** En pasient registeret ikke kjenner, er `Patient not identified` (404). En pasient som har reservert
+   seg mot å dele sammendraget over landegrensene, avslås (403). Svarer ikke registeret i tide, feiler forespørselen,
+   `Identification failed` (503), siden kontaktpunktet ikke kan vite hvem sammendraget gjelder. Ellers spørres
+   kjernejournalen og legemiddellisten, begge samtidig.
+3. **Collecting.** Svaret fra hver nasjonal tjeneste tas vare på i hendelsene til forespørselen, som `Source answered`,
+   eller, hvis den feilet eller ikke svarte i tide, `Source unavailable`. Når begge er avgjort, i den sesjonen som
+   kommer sist, settes sammendraget sammen av dem, omkodes og valideres:
+   - `Summary disclosed`: sammendraget besvares, og utleveringen publiseres, eller leveres over HTTP.
+   - `Partial summary disclosed`: som over, der seksjonene til en tjeneste som ikke var tilgjengelig, sier det. En
+     Warning, siden legen får mindre enn det som finnes.
+   - `Summary invalid`: det sammensatte sammendraget validerer ikke mot profilene, og utleveres ikke (500).
+
+Forespørselen besvares når den når Disclosed, Refused eller Failed. Svarene fra de nasjonale tjenestene tas vare på i
+hendelsene til forespørselen, som sammendraget settes sammen av, og maskeres i hendelsene til outbox-forespørslene, som
+bare ville gjentatt dem.
+
+Entitetstypene til API-et, og hendelsene som fører fra den ene til den andre:
+
+![Entitetstypene til API-et](docs/images/com.github.thxmasj.ncpeh.er.svg)
+
+### Sammendraget
+
+Sammendraget er en FHIR-`Bundle` av typen `document`, der `Composition` har seksjonene
+[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) krever: allergier og intoleranser, problemer,
+legemidler, prosedyrer og medisinsk utstyr, og varsler når pasienten har noen. En seksjon uten oppføringer sier hvorfor
+med en `emptyReason`: `nilknown` når ingenting er registrert, `unavailable` når den nasjonale tjenesten ikke svarte.
+Prosedyrer og utstyr er alltid `unavailable`, siden demoen ikke har noen kilde for dem. Hver seksjon har en engelsk
+narrativ, som systemet til helsepersonellet kan vise som den er. Patient er kortet ned til det som identifiserer
+pasienten: identifikator, navn, kjønn, fødselsdato og land.
+
+Problemene er kodet i [ICPC-2](https://www.ehelse.no/kodeverk-og-terminologi/ICPC-2), som norske fastleger bruker, og
+omkodet til ICD-10, som mottakerlandene kjenner, som en andre koding. En kode demoens tabell ikke har, beholder bare
+ICPC-2-kodingen. Legemidlene er kodet i ATC.
+
+Før det utleveres, valideres sammendraget med validatoren i [HAPI FHIR](https://hapifhir.io) mot profilene i EU Patient
+Summary, som bygget laster ned fra [packages.fhir.org](https://packages.fhir.org) med sjekksummene. Hver ressurs oppgir
+profilen sin i `meta.profile`, siden slicingen av Bundle er åpen og ellers ville sluppet en ressurs gjennom uten
+kontroll. Det tar en stund å laste profilene, så det gjøres når API-et starter.
+
+### Utleveringer
+
+En utlevering publiseres til topicen `ncpeh.disclosures`, med pasientens identifikator som nøkkel, slik at utleveringene
+for en pasient ligger i rekkefølge på én partisjon. Den sier hvem som så sammendraget, fra hvilket land og med hvilket
+formål, og hvilke seksjoner det hadde, uten helseopplysninger. Headeren `message-id`, som outboxen beholder når den
+sender en record på nytt, lar konsumenten deduplisere den.
+
+Innbyggerportalen fører hver utlevering i pasientens innsynslogg, en entitet som opprettes med den første, og svarer
+med loggen på `GET /patients/{identifier}/disclosures`. Den konsumerer utleveringene med en egen konsument, eller, i
+Azure Functions med `disclosures` satt til `kafka`, der den skalerer til null og konsumenten ville stoppet med den,
+konsumerer Functions-verten dem med Kafka-triggeren til funksjonen som er navngitt i `DISCLOSURES_FUNCTION`, og poster
+dem til portalen, som tar dem inn i den samme Kafka-inboxen med `KafkaTriggerFilter` fra transport-kafka (se
+[Utrulling til Azure](#utrulling-til-azure)). En pasient hvis sammendrag aldri er utlevert, har ingen logg, og
+oppslaget besvares med 400 Bad Request, slik HTTP-inboxen svarer på enhver forespørsel om en entitet som ikke finnes.
+
+Uten Kafka, som i Azure som standard, leverer API-et hver utlevering til portalen med `PUT /disclosures/{request}`, en
+forespørsel fra HTTP-outboxen som sendes minst én gang: på nytt, med backoff, til portalen svarer med 2xx, i høyst et
+døgn. Den autentiserer seg med et tilgangstoken med scopet `disclosures`, som den får fra identitetsleverandøren som en
+egen klient, `ncpeh-api`, med en client assertion signert med nøkkelen sin (`private_key_jwt`). Portalen dedupliserer
+leveringene på id-en til forespørselen, og fører utleveringen slik den fører en fra Kafka. Forespørselen får vite når
+portalen har tatt den, med `Disclosure delivered`, som tilstandsdiagrammet over, av API-et som publiserer til Kafka slik
+som i Compose, ikke viser.
+
+## Endepunkter
+
+| Endepunkt | Hva det gjør |
+|---|---|
+| `GET /Patient/$summary?identifier=urn:oid:2.16.578.1.12.4.1.4.1\|<11 sifre>` | Sammendraget til pasienten med fødselsnummeret, som en FHIR-`Bundle` av typen `document`, eller et `OperationOutcome` med grunnen til at det ikke gis. |
+| `GET /metadata` | FHIR-`CapabilityStatement` for API-et. |
+| `GET /health` | `OK` mens API-et kjører. |
+
+En forespørsel om et sammendrag har disse headerne:
+
+| Header | |
+|---|---|
+| `Authorization: DPoP <token>` og `DPoP: <proof>` | Et tilgangstoken med scopet `patient-summary` og claimet `country`, landet til kontaktpunktet som spør, bundet til nøkkelen dets med [DPoP](https://www.rfc-editor.org/rfc/rfc9449). |
+| `X-Request-Id` | Meldings-id-en forespørselen dedupliseres på: en forespørsel som sendes på nytt med den, får det samme svaret. |
+| `X-Professional-Id`, `X-Professional-Name`, `X-Professional-Role` | Helsepersonellet som spør. Påkrevd. |
+| `X-Professional-Organisation` | Organisasjonen deres. Valgfri. |
+| `X-Purpose-Of-Use` | `TREAT` eller `ETREAT` (akuttbehandling). |
+
+Svarene:
+
+| Status | Når |
+|---|---|
+| 200 | Sammendraget, helt eller delvis. |
+| 400 | En ugyldig identifikator, eller en manglende header om helsepersonellet. |
+| 401, 403 | Ingen gyldig DPoP-bundet token, et token uten scopet eller et land, et land eller formål policyen avslår, eller en pasient som har reservert seg. |
+| 404 | Folkeregisteret kjenner ikke pasienten. |
+| 500 | Det sammensatte sammendraget er ikke gyldig. |
+| 503 | Folkeregisteret svarte ikke. |
+
+## Sikkerhet
+
+Kontaktpunktene i andre land er klienter av
+[identitetsleverandøren i backend-prosjektet](https://the-backend-project.github.io/backend/identity-provider/). Hvert
+autentiserer seg med `private_key_jwt`, en client assertion signert med sin egen nøkkel, og får et tilgangstoken bundet
+til den nøkkelen med DPoP, med landet i claimet `country`. API-et verifiserer tokenet mot nøklene til
+identitetsleverandøren, og DPoP-beviset i hver forespørsel, så et token som lekker, kan ikke brukes uten nøkkelen.
+Landet policyen sjekker, er det i tokenet, ikke et forespørselen oppgir.
+
+Behandlingsappen logger inn helsepersonell med OpenID Connect hos identitetsleverandøren, som logger dem inn med en
+stubb av den nasjonale eID-en i landet deres, i `sources`.
+
+## MyHealth@EU i dag
+
+Det virkelige MyHealth@EU virker annerledes, og demoen forenkler det:
+
+- **CDA, ikke FHIR.** Kontaktpunktene utveksler i dag Patient Summary som HL7 CDA-dokumenter, funnet med IHE-profilene
+  XCPD (patient discovery) og XCA (document query and retrieve) over SOAP. FHIR er det European Health Data Space
+  beveger seg mot, og demoen bruker profilene i EU Patient Summary for FHIR R4 i stedet.
+- **SAML-assertions, ikke headere.** Helsepersonellet, rollen og organisasjonen deres, og formålet kommer i en SAML HCP
+  identity assertion og en treatment relationship confirmation (TRC) assertion, signert av behandlingslandet. Demoen
+  tar dem fra headerne `X-Professional-*` og `X-Purpose-Of-Use`, som landet i tokenet ikke går god for mer enn
+  forespørselen gjør.
+- **Identifisering av pasienten.** Helsepersonellet i utlandet identifiserer pasienten med identitetsopplysninger og en
+  nasjonal identifikator pasienten viser fram, og pasienten samtykker der hen behandles. Demoen tar bare
+  fødselsnummeret.
+- **Transport.** Kontaktpunktene snakker over gjensidig autentisert TLS med sertifikater fra eHDSI-PKI-en. Demoen bruker
+  DPoP-bundne tokener fra sin egen identitetsleverandør.
+
+## Bygging
+
+Bibliotekene utgis til GitHub Packages, som Maven leser med et token, som for
+[backend-prosjektet](https://the-backend-project.github.io/backend/getting-started/#getting-the-libraries-from-github-packages).
+ncpeh-demo leser fra tre repositorier der, `github` for backend-bibliotekene, `github-transport-kafka` for
+Kafka-transporten og `github-deploy-azure` for [deploy-azure](https://github.com/the-backend-project/deploy-azure), så
+legg til en server med tokenet ditt for hvert av dem i `~/.m2/settings.xml`. Bygg og test deretter:
+
+```shell
+bin/start-mssql.sh   # SQL Server på port 11433, for testene
+bin/start-kafka.sh   # Kafka på port 19092, for testene
+mvn verify
+```
+
+Tegn diagrammene på nytt med `bin/draw-diagrams.sh` etter å ha endret entitetstypene eller utrullingen til Azure.
+
+HAPI FHIR, som validerer sammendragene, har ingen reachability metadata for et native image, så domenemodulen har dem.
+`FhirModelFeature` registrerer FHIR-modellen for R4 og R5 for refleksjon når imaget bygges, hele modellen, ikke bare det
+testene når. Resten HAPI FHIR trenger, noen av klassene dets, Caffeines, og ressursene det leser, som FHIR-pakkene og
+meldingene dets, ligger i `META-INF/native-image/ca.uhn.hapi.fhir`. Etter å ha oppgradert HAPI FHIR eller endret
+FHIR-pakkene, bygg imaget til API-et og kjør det med `bin/check-compose.sh`: feiler det med en klasse, metode eller
+ressurs som mangler i imaget, legg den til der.
+
+## Kjøring
+
+`compose.yaml` kjører hele demoen med Docker Compose: API-et, stubbene, innbyggerportalen, behandlingsappen,
+[identitetsleverandøren](https://the-backend-project.github.io/backend/identity-provider/), der imaget publiseres av en
+release av backend-prosjektet, en Kafka-broker og SQL Server. Imagene til de andre prosessene bygges fra jar-ene:
+
+```shell
+mvn package -DskipTests
+bin/generate-keys.sh
+docker compose up --build
+```
+
+| Port | Prosess |
+|---|---|
+| 8080 | Identitetsleverandøren |
+| 8081 | API-et til kontaktpunktet |
+| 8082 | Stubbene av de nasjonale tjenestene, og av eID-en i behandlingslandet |
+| 8083 | Behandlingsappen |
+| 8084 | Innsynsloggen til innbyggerportalen |
+
+Logg inn som lege på <http://localhost:8083>, med eID-stubben, og slå opp et sammendrag. Eller spør etter et som
+kontaktpunktet i Sverige, klienten `ncp-se`, med `bin/NcpClient.java`, som får et DPoP-bundet token med en client
+assertion og spør API-et, og se utleveringen i innsynsloggen til portalen. `bin/check-compose.sh`, som CI kjører, gjør
+begge deler. Pasientene i stubbene:
+
+| Fødselsnummer | Pasient |
+|---|---|
+| 14835840264 | Ingrid Haugen: en allergi, problemer, legemidler og et varsel, hele sammendraget |
+| 02918511353 | Lars Berg: ingen kjente allergier |
+| 23867225269 | Har reservert seg mot å dele sammendraget over landegrensene |
+| 09814933366 | Legemiddellisten feiler, så sammendraget er delvis |
+| 30889114491 | Kjernejournalen er for treg, så sammendraget er delvis |
+| 05856627766 | Kjernejournalen har et problem uten kode, så sammendraget er ugyldig |
+
+Prosessene som har en port, deler nettverket til tjenesten `sources`, så nettleseren og prosessene finner hverandre på
+de samme adressene, siden utstederen av tokenene og URL-en i et DPoP-bevis må være de samme for begge. `ncp-se`
+autentiserer seg med `private_key_jwt`, så den registreres gjennom `POST /clients` av jobben `register-clients`, siden
+importerte klienter bare autentiserer seg med hemmeligheter. Passordene og hemmelighetene i `compose.yaml` er bare for
+lokal bruk. Nøklene, signeringsnøkkelen til identitetsleverandøren og nøkkelen til `ncp-se`, genereres i `compose/` av
+`bin/generate-keys.sh`, og committes ikke.
+
+Prosessene er native images, bygget med GraalVM. API-et tar lengst tid å bygge, minutter og rundt 12 GB minne, siden
+den kjørbare filen har med FHIR-modellen og pakkene til validatoren. For å bygge ett image uten Compose, gi
+`docker build` sin `Dockerfile`, fra roten av repositoriet:
+`docker build -f modules/apps/portal/Dockerfile -t ncpeh-portal .`.
+
+Imaget til identitetsleverandøren er det releasen av backend-prosjektet i `backend.version` publiserte, låst med digest
+i `compose.yaml`, som `bin/generate-keys.sh` og `bin/configure-azure.sh` også leser, og som standardverdien av
+`identityProviderImage` i `modules/tools/deploy/Pulumi.yaml` og i `Settings.kt` i deploy-modulen. Når du øker
+`backend.version`, øk den på disse tre stedene, med digesten til indeksen som `docker buildx imagetools inspect
+ghcr.io/the-backend-project/identity-provider-api:<version>` skriver ut. Det er bare bygget for `linux/amd64`, så på en
+arm64-maskin, som en Mac med Apple Silicon, kjører Docker det under emulering.
+
+CI bygger hvert image i en egen jobb, i quick build mode (`-Ob`), og en siste jobb kjører dem sammen og sjekker dem med
+`bin/check-compose.sh`. Jar-ene er like byte for byte fra ett bygg til det neste, siden POM-en setter
+`project.build.outputTimestamp`, så et image tas vare på i cachen til GitHub Actions under en hash av `Dockerfile`,
+jar-ene og opsjonene til `native-image`, og bygges bare på nytt når en av dem endres.
+
+## Releaser
+
+En release publiserer imagene til prosessene til GitHub Container Registry, slik at en utrulling tar et image CI har
+bygget for en kjent versjon i stedet for å bygge et. Noen som kan skrive til repositoriet, lager den fra `main`, når
+bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjonen som tag, uten `v`. Workflowen
+`release.yml` setter så versjonen til modulene til taggen, bygger jar-ene, og bygger og pusher hvert image for
+`linux/amd64`, uten quick build mode, merket med repositoriet og versjonen:
+
+| Image | Bygget fra |
+|---|---|
+| `ghcr.io/the-backend-project/ncpeh-api:<version>` | `modules/apps/ncpeh/api` |
+| `ghcr.io/the-backend-project/ncpeh-sources:<version>` | `modules/apps/sources` |
+| `ghcr.io/the-backend-project/ncpeh-portal:<version>` | `modules/apps/portal` |
+| `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
+
+Imagene bygges parallelt, i én jobb hver, og sammendraget av releasens kjøring lister digesten til hvert image, som en
+utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Feiler et image å bygge, kjør de feilede jobbene
+i kjøringen på nytt, som bare bygger og pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
+tokenet til workflowen kan ikke endre det, så etter den første releasen gjør en eier av organisasjonen hver av de fire
+pakkene offentlige, under Package settings, Danger Zone, Change visibility, som for imagene til backend-prosjektet.
+
+Identitetsleverandøren bygges ikke fra dette repositoriet: backend-prosjektet publiserer imaget med sine egne releaser
+(se [The images of a release](https://the-backend-project.github.io/backend/deployment/#the-images-of-a-release)).
+
+## Utrulling til Azure
+
+`modules/tools/deploy` er et [Pulumi](https://www.pulumi.com)-program som ruller ut demoen til Azure Functions, med
+komponenten `FunctionsApp` i [deploy-azure](https://github.com/the-backend-project/deploy-azure): hver prosess, og
+identitetsleverandøren, er en egen function app. Appene unntatt stubbene, som ikke tar vare på noe, deler én Azure
+SQL-database, hver i sitt eget skjema, som de gjør lokalt, og migrate-adminprosessene deres kjøres fra ett
+containerregister. API-et leverer utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en
+Kafka-broker ville kostet en fast pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
+Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), som snakker Kafka: API-et
+publiserer dem med Kafka-outboxen, som i Compose, og Functions-verten til portalen konsumerer dem med en Kafka-trigger.
+Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
+
+![Utrullingen til Azure](docs/images/deployment.svg)
+
+Diagrammet er et UML-deploymentdiagram. Hver app i Azure er en function app, og hver, som serveren til databasen og
+containerregisteret, ligger i en egen ressursgruppe. Ingenting ligger i et virtuelt nettverk: appene nås på de
+offentlige URL-ene til function appene sine, også av hverandre, og databasen på det offentlige endepunktet til serveren
+sin, der brannmuren slipper gjennom Azure-tjenester og maskinen som ruller ut, bare med Microsoft
+Entra-autentisering, slik [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) i deploy-azure
+beskriver. Med `disclosures` satt til `kafka` tar et Event Hubs-navnerom, også i en egen ressursgruppe, plassen til
+veien fra API-et til portalen. Utelatt fra diagrammet: lagringskontoen, managed identities, Application Insights og
+varslene til hver app, og, for en app med database, migrate-adminprosessen i Container Instances, som kjøres fra
+containerregisteret, slik [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) i
+deploy-azure beskriver; og Azure Resource Manager, som maskinen som ruller ut, oppretter dem alle gjennom.
+
+Dette går over HTTPS-veiene:
+
+- Kontaktpunktet i et annet land får et token hos identitetsleverandøren, med DPoP, og spør API-et om sammendrag med
+  det.
+- Behandlingsappen logger inn leger hos identitetsleverandøren, som logger dem inn med eID-stubben. Den får et token som
+  klienten `ncp-se`, med DPoP, og spør API-et om sammendrag med det.
+- API-et spør stubbene av de nasjonale tjenestene, henter nøklene til identitetsleverandøren, og får et token som
+  `ncpeh-api`, for å levere utleveringene til portalen.
+- Portalen henter nøklene til identitetsleverandøren. Innbyggere logger ikke inn på den: portalen i landet deres, som
+  den står for, ville slått opp innsynsloggen deres med et token for klienten `citizen-portal`.
+- Maskinen som ruller ut, registrerer `ncp-se` og `ncpeh-api` hos identitetsleverandøren, med
+  `compose/register-clients.sh`.
+
+Veien fra identitetsleverandøren til behandlingsappen er tegnet fordi den får URL-en til behandlingsappen, men den
+sender bare nettleseren videre dit, som redirect-URI-en til klienten `treatment`: den kobler seg ikke til.
+
+Diagrammet tegnes fra selve Pulumi-programmet, med
+[`DeploymentDiagram`](https://github.com/the-backend-project/deploy-azure#the-deployment-diagram) i deploy-azure, så det
+kan ikke skli fra det som rulles ut. `bin/draw-diagrams.sh` kjører modusen `diagram` i programmet, med konfigurasjonen
+til stacken som er valgt i `modules/tools/deploy`, eller til stacken som er navngitt i `DEPLOY_STACK`, under Pulumis
+mocks: det oppretter ingenting i Azure, og trenger ikke Docker, men det leser konfigurasjonen med
+`pulumi config --show-secrets`, så det trenger secrets provideren til stacken, som `PULUMI_CONFIG_PASSPHRASE`.
+Diagrammet over er av en stack med standardverdiene, som leverer utleveringene over HTTP. Nodene utenfor Azure er gitt i
+`Deploy.kt`, og `DeployTest` sjekker at veiene deres når appene og databasen. Ikonene er Microsofts [Azure architecture
+icons](https://learn.microsoft.com/azure/architecture/icons/), der vilkårene tillater dem i arkitekturdiagrammer og
+dokumentasjon. Tegn det på nytt etter å ha endret utrullingen.
+
+| App | Skjema i databasen | Får URL-en til | Utleveringer |
+|---|---|---|---|
+| Stubbene | Ingen | Sin egen, som utsteder for eID-stubben | |
+| Identitetsleverandøren | `identity_provider` | eID-stubben, som den logger inn leger med, og behandlingsappen, der den importerer klienten med redirect-URI-en | |
+| API-et | `ncpeh` | Identitetsleverandøren, de nasjonale tjenestene og innbyggerportalen | Leverer dem til portalen over HTTP som `ncpeh-api`, eller publiserer dem til Event Hubs med Kafka-outboxen |
+| Behandlingsappen | `ncpeh_treatment` | Identitetsleverandøren og API-et | |
+| Innbyggerportalen | `ncpeh_portal` | Identitetsleverandøren | Tar dem fra API-et, eller fra Functions-verten sin, som konsumerer dem fra Event Hubs med en Kafka-trigger |
+
+URL-ene til appene lages før appene, slik at identitetsleverandøren og behandlingsappen kan få hverandres. En app som
+henter fra en annen når den starter, slik identitetsleverandøren henter discovery-dokumentet til eID-stubben, og de
+andre nøklene til identitetsleverandøren, rulles ut etter den. Når identitetsleverandøren er rullet ut, registrerer
+`compose/register-clients.sh` `ncp-se` hos den fra maskinen som ruller ut, som i Compose, og `ncpeh-api`, klienten til
+API-et, som API-et rulles ut etter. Hver app med en database har en egen rolle, som migrate-adminprosessen gir tilgang
+til skjemaet, som i Compose, og egne brukere, oppkalt etter appen. `AppsTest` sjekker hva hver app får, under Pulumis
+mocks.
+
+### Slik rulles den ut
+
+Kravene er de til deploy-azure: Java, Maven, Docker, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
+[kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
+til `kafka`, i en subscription og en [region](https://github.com/the-backend-project/deploy-azure#regions) der du kan
+opprette Azure SQL-servere. Fra roten av repositoriet:
+
+```shell
+mvn package -DskipTests
+bin/build-azure-images.sh                         # imagene til prosessene, for linux/amd64
+bin/configure-azure.sh demo                       # en stack kalt demo i swedencentral, med nøkler og hemmeligheter
+pulumi --cwd modules/tools/deploy --stack demo up
+```
+
+`bin/build-azure-images.sh` bygger imagene til de fire prosessene for `linux/amd64`, som Azure Functions kjører, med
+taggen `amd64`. Imaget til identitetsleverandøren bygges ikke: utrullingen puller det i `compose.yaml` (se
+[Kjøring](#kjøring)). På en arm64-maskin, som en Mac med Apple Silicon, bygges de under emulering, noe som tar lang tid,
+særlig for API-et: å bygge på en amd64-maskin unngår det. `bin/configure-azure.sh` lager det `bin/generate-keys.sh`
+lager for Compose, signeringsnøklene til identitetsleverandøren og nøklene til `ncp-se` og `ncpeh-api`, og
+hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stubben, og til klientene `treatment` og
+`citizen-portal`, som identitetsleverandøren importerer med BCrypt-hashene deres. De tas vare på i konfigurasjonen til
+stacken, nøklene og hemmelighetene kryptert, og bare de som mangler, lages når det kjøres på nytt. Hver app får
+hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til.
+
+For å rulle ut imagene til en release (se [Releaser](#releaser)) i stedet for å bygge dem, sett dem i konfigurasjonen
+til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens kjøring lister, siden
+en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i den lokale
+Docker-motoren, også på en arm64-maskin.
+
+```shell
+pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
+```
+
+og på samme måte `sourcesImage`, `portalImage` og `treatmentImage`. Å sette et image med en annen digest og kjøre
+`pulumi up` på nytt ruller ut den appen igjen, og migrerer databasen hvis den har en.
+
+Logg så inn som lege i behandlingsappen, `pulumi --cwd modules/tools/deploy --stack demo stack output treatmentUrl`,
+eller spør etter et sammendrag som `ncp-se`:
+
+```shell
+cd modules/tools/deploy
+java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary \
+  "$(pulumi stack output identityProviderUrl --stack demo)" "$(pulumi stack output apiUrl --stack demo)" ncp-se \
+  "$(pulumi config get ncpClientKey --stack demo)" 14835840264
+```
+
+`pulumi destroy` sletter alt igjen. En stack som ble rullet ut før appene delte en database og et register, med en
+hver, får de delte ved neste `pulumi up`, som sletter de gamle databasene med dataene.
+
+| Nøkkel | Standard | Beskrivelse |
+|---|---|---|
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | Imagene til prosessene, for `linux/amd64`: lokale, som bygget, eller i et register, som de til en release, som utrullingen puller dem fra |
+| `identityProviderImage` | Det i `compose.yaml` | Imaget til identitetsleverandøren, for `linux/amd64`, som standard det releasen av backend-prosjektet i `backend.version` publiserte, låst med digest |
+| `apiInstanceMemory` | `4096` | Minne i MB for hver instans av API-et: 512, 2048 eller 4096. Å laste validatoren allokerer mye, og en instans med mer minne har flere prosessorer. |
+| `databaseAutoPauseDelay` | Azures, 60 | Minutter uten tilkoblinger før databasen pauser, minst 15, eller `-1` for aldri å pause. Ikke for en gratis database, der Azure låser forsinkelsen til 60 minutter: deploy-azure avviser stacken hvis den er satt sammen med `databaseUseFreeLimit`. |
+| `databaseUseFreeLimit` | `true` | Om databasen bruker [gratistilbudet for Azure SQL Database](https://learn.microsoft.com/azure/azure-sql/database/free-offer), som en subscription har ti av. Bare en database som opprettes, kan gjøres gratis, så å endre det på en stack som er rullet ut, kan feile, eller gi en ny database. Se [Kostnader](#kostnader). |
+| `databaseMaxSize` | `0` | Største størrelse på databasen i GB, som lagringen faktureres etter, eller `0` for Azures standard, 32 GB, som også er det meste en gratis database kan ha |
+| `alertEmails` | `[]` | E-postadresser som varsles om varslene på hendelser med alvorlighetsgrad warning, error og critical |
+| `alertFrequency` | `15` | Minutter mellom evalueringene av varslene, eller `0` for ingen varsler |
+| `disclosures` | `http` | Hvordan utleveringene går fra API-et til portalen: `http`, levert av API-et, eller `kafka`, gjennom et Event Hubs-navnerom, som har en fast pris |
+| `professionalOrganisation` | `Karolinska University Hospital (demo)` | Organisasjonen til legene i behandlingsappen |
+| `deployerIp` | Slås opp | Offentlig IP-adresse til maskinen som ruller ut, sluppet gjennom brannmuren til databasen |
+
+Nøklene og hemmelighetene, som `bin/configure-azure.sh` setter, er beskrevet i `Pulumi.yaml`.
+
+### Kostnader
+
+Det meste skalerer til null: function appene koster bare mens de behandler forespørsler, og databasen er gratis,
+innenfor den månedlige grensen i gratistilbudet. Containerregisteret, som migrate-adminprosessene puller imagene fra,
+har en fast pris, og det har også, med `disclosures` satt til `kafka`, Event Hubs-navnerommet. Se
+[limitations](https://github.com/the-backend-project/deploy-azure#limitations) i deploy-azure.
+
+Hva det koster, anslått fra listeprisene for betaling etter bruk i `swedencentral` i desember 2026, i amerikanske
+dollar, med standardverdiene i konfigurasjonen til stacken, siden den ikke har kjørt i Azure ennå (se
+[Ikke prøvd ennå](#ikke-prøvd-ennå)):
+
+| Hva | Plan eller nivå | Pris | Per måned |
+|---|---|---|---|
+| Azure Container Registry (`ncpeh-registry`) | Basic tier | $0.17 per dag | $5 |
+| Azure Monitor-varsler, tre for hver function app, hvert 15. minutt | | | Noen få dollar |
+| Azure SQL Database (`ncpeh-db`) | General Purpose service tier, serverless compute tier, Gen5 hardware | Gratis, innenfor grensen i gratistilbudet | $0 |
+| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`) | Flex Consumption plan | $0.000026 per GB-sekund, utover de 100 000 gratis i måneden for en subscription | Vanligvis $0 |
+| Azure Key Vault, Application Insights, Azure Storage og Azure Container Instances, for hver function app, oppkalt etter den | Key Vaults: Standard tier. Lagringskontoer: Standard performance tier, locally redundant | | Øre, innenfor de 5 GB logger i måneden som er gratis |
+| Azure Event Hubs (`ncpeh-events`), én throughput unit, med `disclosures` satt til `kafka` | Standard tier, det laveste med Kafka-endepunktet | $0.03 per time | $22 |
+
+Navnene er de stacken gir ressursene, som Pulumi legger til et tilfeldig suffiks på i Azure. Container Instances kjører
+migrate-adminprosessene, så bare function appene med en database har dem.
+
+Brukt eller ubrukt koster det rundt $5 til $8 i måneden, det meste for registeret, og $22 mer med Event Hubs.
+
+Gratistilbudet gir databasen 100 000 vCore-sekunder med beregning i måneden, 32 GB data og 32 GB sikkerhetskopier, og
+nullstilles ved starten av hver kalendermåned. En database som er oppe, faktureres for minst en halv vCore, så
+vCore-sekundene varer i rundt 55 timer oppetid. Den pauser 60 minutter etter siste tilkobling, noe Azure låser for en
+gratis database, så en økt på en halvtime bruker rundt 90 minutter av den. Utrulling bruker også noe, siden
+migrate-adminprosessene kobler seg til. Når vCore-sekundene er brukt opp, pauser databasen til neste måned, og demoen
+med den, siden alle appene unntatt stubbene har tilstanden sin der. En subscription har ti gratis databaser, og regionen
+til den første er regionen til alle. Gratistilbudet har ingen SLA, beholder sikkerhetskopiene i sju dager, og kan bare
+gis til en database når den opprettes, så å endre `databaseUseFreeLimit` på en stack som er rullet ut, kan feile, eller
+gi en ny database, uten dataene. Uten det koster databasen $0.29 i timen mens den er oppe, for en halv vCore, opptil
+$210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagring. Sjekk
+[priskalkulatoren](https://azure.microsoft.com/pricing/calculator/) for gjeldende priser.
+
+### Ikke prøvd ennå
+
+Utrullingen har ikke kjørt i Azure ennå. Dette kan trenge oppmerksomhet når den gjør det:
+
+- **Kaldstarter.** Et sammendrag som etterspørres etter en stund uten forespørsler, starter behandlingsappen, API-et,
+  som laster validatoren på 15 til 20 s (se [Mangler](#mangler)), og identitetsleverandøren, og kan vekke databasen, noe
+  som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database pauser etter 60
+  minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1` databasen i gang, til
+  prisen for beregningen.
+- **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
+  og lager en ny signeringsnøkkel når den starter, som identitetsleverandøren må hente på nytt etter at stubben har
+  skalert til null.
+- **Levering av utleveringene over HTTP.** HTTP-klienten til API-et og tilgangstokenene som `ncpeh-api` er testet på
+  JVM-en, mot en portal og et token-endepunkt testen har selv, og `PUT /disclosures/{request}` i portalen mot tokener
+  testen har selv, men ingen av dem har kjørt i native imaget til API-et, eller mot identitetsleverandøren.
+- **Event Hubs**, med `disclosures` satt til `kafka`. API-et kobler seg til med SASL `PLAIN` over TLS og connection
+  stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
+  prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
+  portalen er testet med kall skrevet slik verten skriver dem, også i native imaget.
+- **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
+  klient-id-ene allerede er tatt. Slett stacken for å endre dem.
+
+## Mangler
+
+- **Ikke MyHealth@EU.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
+- **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en til helsepersonellet er også
+  en stubb.
+- **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
+  terminologiserver.
+- **Valideringen starter sakte**: validatoren laster profilene når API-et starter, noe som tar rundt 10 s på JVM-en og
+  lenger, 15 til 20 s, i native imaget, der garbage collectoren takler gigabytene det allokeres for å parse FHIR-pakkene
+  dårligere. Dette betyr noe der API-et startes ved behov, som i Azure Functions.
+- **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
+- **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
+- **Ikke prøvd i Azure ennå**: utrullingen til Azure Functions, med HTTP, eller Event Hubs, i stedet for Kafka, er
+  skrevet og testet lokalt, men ikke kjørt i Azure (se [Ikke prøvd ennå](#ikke-prøvd-ennå)).
