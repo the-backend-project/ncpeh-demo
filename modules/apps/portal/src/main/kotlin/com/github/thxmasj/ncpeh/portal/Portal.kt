@@ -5,15 +5,12 @@ import com.github.thxmasj.backend.core.EntitySelector.idEvent
 import com.github.thxmasj.backend.core.EntitySelector.newEntity
 import com.github.thxmasj.backend.core.JsonLinesListener
 import com.github.thxmasj.backend.core.StateMachine
-import com.github.thxmasj.backend.core.Validated
-import com.github.thxmasj.backend.core.Validated.invalid
 import com.github.thxmasj.backend.core.Validated.valid
 import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
 import com.github.thxmasj.backend.core.database.DatabaseClient
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase
 import com.github.thxmasj.backend.http.Headers
-import com.github.thxmasj.backend.http.HttpRequest
 import com.github.thxmasj.backend.http.HttpRequest.Method
 import com.github.thxmasj.backend.http.HttpResponse
 import com.github.thxmasj.backend.http.inbox.AccessTokenVerifier
@@ -33,7 +30,6 @@ import java.time.Duration
 import java.util.UUID
 import kotlin.system.exitProcess
 import reactor.core.publisher.Mono
-import tools.jackson.core.JacksonException
 
 /// The log of who has seen the summaries of a patient, standing in for that of a citizen portal: it takes the
 /// disclosures of the contact point, and answers lookups of the log of a patient.
@@ -188,22 +184,12 @@ object Portal {
 
   private val deliveryPath = Regex("/disclosures/[0-9a-f-]{36}")
 
-  /// The disclosure in the body of a delivery, parsed by Jackson rather than by `HttpInbox.jsonParser`, whose Hibernate
-  /// Validator finds its logger by reflection, which fails in the native image. The constructor of [Disclosure] refuses
-  /// what is missing.
-  private fun disclosure(request: HttpRequest<ByteArray>): Validated<Disclosure> =
-    try {
-      valid(DataType.objectMapper.readValue(request.body() ?: ByteArray(0), Disclosure::class.java))
-    } catch (e: JacksonException) {
-      invalid("Not a disclosure: ${e.originalMessage}")
-    }
-
   /// A disclosure delivered by the contact point over HTTP, by the id of its request, which it is deduplicated on, as
   /// the contact point delivers it again until it is answered with 2xx
   private fun delivery(verifier: AccessTokenVerifier): HttpInboxRequest<Disclosure> =
     HttpInboxRequest
       .matching { m -> m.method() == Method.PUT && deliveryPath.matches(m.uri().path) }
-      .contentParser(::disclosure)
+      .contentParser(HttpInbox.jsonParser(Disclosure::class.java))
       .deduplicateOn(parseMessageId("PUT /disclosures/(.*)", 1))
       .authorizer(HttpInbox.bearerToken(verifier, DISCLOSURES_SCOPE))
       .process(

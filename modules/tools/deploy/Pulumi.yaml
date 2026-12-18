@@ -82,8 +82,7 @@ config:
     description: Memory in MB of each instance of the API, 512, 2048 or 4096. Loading the validator allocates heavily.
   databaseAutoPauseDelay:
     type: integer
-    default: 60
-    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause. Azure fixes it at 15 for a free database (databaseUseFreeLimit).
+    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause, or unset for Azure's default, 60. Not for a free database (databaseUseFreeLimit), whose delay Azure fixes at 60, and which deploy-azure refuses it for.
   databaseUseFreeLimit:
     type: boolean
     default: true
