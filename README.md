@@ -413,6 +413,26 @@ namespace, of the Standard tier, the lowest with the Kafka endpoint, and the con
 for each of the four apps with a database, which their migrate admin processes pull the images from. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
+What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
+defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not tried yet](#not-tried-yet)):
+
+| What | Price | A month |
+|---|---|---|
+| The Event Hubs namespace, one throughput unit | $0.03 an hour | $22 |
+| The four container registries | $0.17 a day each | $20 |
+| The storage of the four databases | $0.137 a GB each month | Up to $4.40 each, at the default maximum size of 32 GB |
+| The alerts, three for each app, every 15 minutes | | A few dollars |
+| The compute of the four databases, while not paused | $0.29 an hour each, for half a vCore | $0 to $840 |
+| The function apps | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| Application Insights, storage accounts, Container Instances | | Cents, within the 5 GB of logs a month that are free |
+
+Unused, it costs around $45 to $60 a month. Asking for a summary wakes the databases of the treatment app, the identity
+provider, the API and the portal, which then stay up for an hour after their last connection: a short session costs
+about $2.30. Setting `databaseAutoPauseDelay` to `-1` keeps the four running, which costs about $840 a month.
+deploy-azure can make a database free, up to a monthly limit, with `useFreeLimit` of its `Database` builder, which
+`Apps` doesn't set, as a subscription has only one free database. Check the [pricing
+calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
+
 ### Not tried yet
 
 The deployment has not run in Azure yet. What may need attention when it does:
