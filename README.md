@@ -420,12 +420,12 @@ defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not t
 
 | What | Plan or tier | Price | A month |
 |---|---|---|---|
-| The container registry | Basic | $0.17 a day | $5 |
+| The container registry | Basic tier | $0.17 a day | $5 |
 | The alerts, three for each app, every 15 minutes | | | A few dollars |
-| The database | General Purpose, serverless, Gen5 | Free, within the limit of the free offer | $0 |
-| The function apps | Flex Consumption | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
-| Key Vaults, Application Insights, storage accounts, Container Instances | Key Vaults: Standard. Storage accounts: Standard, locally redundant | | Cents, within the 5 GB of logs a month that are free |
-| The Event Hubs namespace, one throughput unit, with `disclosures` set to `kafka` | Standard, the lowest with the Kafka endpoint | $0.03 an hour | $22 |
+| The database | General Purpose service tier, serverless compute tier, Gen5 hardware | Free, within the limit of the free offer | $0 |
+| The function apps | Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| Key Vaults, Application Insights, storage accounts, Container Instances | Key Vaults: Standard tier. Storage accounts: Standard performance tier, locally redundant | | Cents, within the 5 GB of logs a month that are free |
+| The Event Hubs namespace, one throughput unit, with `disclosures` set to `kafka` | Standard tier, the lowest with the Kafka endpoint | $0.03 an hour | $22 |
 
 Unused or used, it costs around $5 to $8 a month, most of it the registry, and $22 more with Event Hubs.
 
