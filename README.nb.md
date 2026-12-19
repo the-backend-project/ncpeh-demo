@@ -365,7 +365,7 @@ API-et, som API-et rulles ut etter. Hver app med en database har en egen rolle, 
 til skjemaet, som i Compose, og egne brukere, oppkalt etter appen. `AppsTest` sjekker hva hver app får, under Pulumis
 mocks.
 
-### Slik rulles den ut
+### Utrulling
 
 Kravene er de til deploy-azure: Java, Maven, Docker, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
 [kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
