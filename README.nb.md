@@ -391,8 +391,8 @@ hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til.
 
 For å rulle ut imagene til en release (se [Utgivelser](#utgivelser)) i stedet for å bygge dem, sett dem i
 konfigurasjonen til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens
-kjøring lister, siden en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i den
-lokale Docker-motoren, også på en arm64-maskin.
+kjøring lister, siden en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i
+den lokale Docker-motoren, også på en arm64-maskin.
 
 ```shell
 pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
