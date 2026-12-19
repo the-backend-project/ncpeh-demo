@@ -273,7 +273,7 @@ CI bygger hvert image i en egen jobb, i quick build mode (`-Ob`), og en siste jo
 `project.build.outputTimestamp`, så et image tas vare på i cachen til GitHub Actions under en hash av `Dockerfile`,
 jar-ene og opsjonene til `native-image`, og bygges bare på nytt når en av dem endres.
 
-## Releaser
+## Utgivelser
 
 En release publiserer imagene til prosessene til GitHub Container Registry, slik at en utrulling tar et image CI har
 bygget for en kjent versjon i stedet for å bygge et. Noen som kan skrive til repositoriet, lager den fra `main`, når
@@ -389,10 +389,10 @@ hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stub
 stacken, nøklene og hemmelighetene kryptert, og bare de som mangler, lages når det kjøres på nytt. Hver app får
 hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til.
 
-For å rulle ut imagene til en release (se [Releaser](#releaser)) i stedet for å bygge dem, sett dem i konfigurasjonen
-til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens kjøring lister, siden
-en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i den lokale
-Docker-motoren, også på en arm64-maskin.
+For å rulle ut imagene til en release (se [Utgivelser](#utgivelser)) i stedet for å bygge dem, sett dem i
+konfigurasjonen til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens
+kjøring lister, siden en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i den
+lokale Docker-motoren, også på en arm64-maskin.
 
 ```shell
 pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
