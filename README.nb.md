@@ -303,25 +303,31 @@ Identitetsleverandøren bygges ikke fra dette repositoriet: backend-prosjektet p
 `modules/tools/deploy` er et [Pulumi](https://www.pulumi.com)-program som ruller ut demoen til Azure Functions, med
 komponenten `FunctionsApp` i [deploy-azure](https://github.com/the-backend-project/deploy-azure): hver prosess, og
 identitetsleverandøren, er en egen function app. Appene unntatt stubbene, som ikke tar vare på noe, deler én Azure
-SQL-database, hver i sitt eget skjema, som de gjør lokalt, og migrate-adminprosessene deres kjøres fra ett
-containerregister. API-et leverer utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en
-Kafka-broker ville kostet en fast pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
+SQL-database, hver i sitt eget skjema, som de gjør lokalt, og migrate-adminprosessen til hver er en egen function app.
+Function appene er integrert med ett virtuelt nettverk, der databasen har et privat endepunkt. API-et leverer
+utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en Kafka-broker ville kostet en fast
+pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), som snakker Kafka: API-et
 publiserer dem med Kafka-outboxen, som i Compose, og Functions-verten til portalen konsumerer dem med en Kafka-trigger.
 Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
 
 ![Utrullingen til Azure](docs/images/deployment.svg)
 
-Diagrammet er et UML-deploymentdiagram. Hver app i Azure er en function app, og hver, som serveren til databasen og
-containerregisteret, ligger i en egen ressursgruppe. Ingenting ligger i et virtuelt nettverk: appene nås på de
-offentlige URL-ene til function appene sine, også av hverandre, og databasen på det offentlige endepunktet til serveren
-sin, der brannmuren slipper gjennom Azure-tjenester og maskinen som ruller ut, bare med Microsoft
-Entra-autentisering, slik [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) i deploy-azure
-beskriver. Med `disclosures` satt til `kafka` tar et Event Hubs-navnerom, også i en egen ressursgruppe, plassen til
-veien fra API-et til portalen. Utelatt fra diagrammet: lagringskontoen, managed identities, Application Insights og
-varslene til hver app, og, for en app med database, migrate-adminprosessen i Container Instances, som kjøres fra
-containerregisteret, slik [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) i
-deploy-azure beskriver; og Azure Resource Manager, som maskinen som ruller ut, oppretter dem alle gjennom.
+Diagrammet er et UML-deploymentdiagram. Hver app i Azure er en function app, og hver app med database har en til,
+`-migrate`, som kjører migrate-adminprosessen dens når maskinen som ruller ut, kaller den. Hver app, som serveren til
+databasen og det virtuelle nettverket, ligger i en egen ressursgruppe. Function appene, også stubbenes, er integrert med
+subnettet `functions` i nettverket, som all utgående trafikk fra dem går gjennom, og serveren til databasen har et
+privat endepunkt i subnettet `private-endpoints`, som en privat DNS-sone i nettverket oversetter navnet til serveren
+til, slik [The virtual network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) i deploy-azure
+beskriver. Slik når appene databasen i nettverket, og ingen andre Azure-ressurser når den: brannmuren slipper bare
+gjennom maskinen som ruller ut, på det offentlige endepunktet, som provisjoneringen trenger, bare med Microsoft
+Entra-autentisering. Resten er offentlig, slik deploy-azure lar det være: appene nås på de offentlige URL-ene til
+function appene sine, også av hverandre, og Key Vaultene og lagringskontoene deres, og Event Hubs-navnerommet, på de
+offentlige endepunktene sine. Med `disclosures` satt til `kafka` tar et Event Hubs-navnerom, også i en egen
+ressursgruppe, plassen til veien fra API-et til portalen. Utelatt fra diagrammet: lagringskontoen, managed identities,
+Application Insights og varslene til hver app, slik [What is
+deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) i deploy-azure beskriver; og Azure
+Resource Manager, som maskinen som ruller ut, oppretter dem alle gjennom.
 
 Dette går over HTTPS-veiene:
 
@@ -346,7 +352,8 @@ til stacken som er valgt i `modules/tools/deploy`, eller til stacken som er navn
 mocks: det oppretter ingenting i Azure, og trenger ikke Docker, men det leser konfigurasjonen med
 `pulumi config --show-secrets`, så det trenger secrets provideren til stacken, som `PULUMI_CONFIG_PASSPHRASE`.
 Diagrammet over er av en stack med standardverdiene, som leverer utleveringene over HTTP. Nodene utenfor Azure er gitt i
-`Deploy.kt`, og `DeployTest` sjekker at veiene deres når appene og databasen. Ikonene er Microsofts [Azure architecture
+`Deploy.kt`, og `DeployTest` sjekker at veiene deres når appene og databasen, og at appene når databasen på det
+private endepunktet i nettverket. Ikonene er Microsofts [Azure architecture
 icons](https://learn.microsoft.com/azure/architecture/icons/), der vilkårene tillater dem i arkitekturdiagrammer og
 dokumentasjon. Tegn det på nytt etter å ha endret utrullingen.
 
@@ -412,7 +419,9 @@ repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp é
 
 ### Utrulling
 
-En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til deploy-azure: Java, Maven, Docker, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
+En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til
+deploy-azure: Java, Maven, Docker, `curl`, som kaller migrate-function appene, Pulumi- og Azure-CLI-ene, og
+ressursleverandørene i
 [kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
 til `kafka`, i en subscription og en [region](https://github.com/the-backend-project/deploy-azure#regions) der du kan
 opprette Azure SQL-servere. Fra roten av repositoriet:
@@ -456,8 +465,10 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
   "$(pulumi config get ncpClientKey --stack demo)" 14835840264
 ```
 
-`pulumi destroy` sletter alt igjen. En stack som ble rullet ut før appene delte en database og et register, med en
-hver, får de delte ved neste `pulumi up`, som sletter de gamle databasene med dataene.
+`pulumi destroy` sletter alt igjen. En stack som ble rullet ut før appene delte en database, med en hver, får den delte
+ved neste `pulumi up`, som sletter de gamle databasene med dataene. En stack som ble rullet ut med et containerregister,
+som kjørte migrate-adminprosessene i Container Instances, sletter det ved neste `pulumi up`, og flytter appene inn i
+det virtuelle nettverket.
 
 | Nøkkel | Standard | Beskrivelse |
 |---|---|---|
@@ -478,8 +489,9 @@ Nøklene og hemmelighetene, som `bin/configure-azure.sh` setter, er beskrevet i 
 ### Kostnader
 
 Det meste skalerer til null: function appene koster bare mens de behandler forespørsler, og databasen er gratis,
-innenfor den månedlige grensen i gratistilbudet. Containerregisteret, som migrate-adminprosessene puller imagene fra,
-har en fast pris, og det har også, med `disclosures` satt til `kafka`, Event Hubs-navnerommet. Se
+innenfor den månedlige grensen i gratistilbudet. Det private endepunktet til databasen, og den private DNS-sonen i
+nettverket, har en fast pris, og det har også, med `disclosures` satt til `kafka`, Event Hubs-navnerommet. Det virtuelle
+nettverket og integrasjonen av function appene med det koster ingenting. Se
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations) i deploy-azure.
 
 Hva det koster, anslått fra listeprisene for betaling etter bruk i `swedencentral` i desember 2026, i amerikanske
@@ -488,17 +500,20 @@ dollar, med standardverdiene i konfigurasjonen til stacken, siden den ikke har k
 
 | Hva | Plan eller nivå | Pris | Per måned |
 |---|---|---|---|
-| Azure Container Registry (`ncpeh-registry`) | Basic tier | $0.17 per dag | $5 |
 | Azure Monitor-varsler, tre for hver function app, hvert 15. minutt | | | Noen få dollar |
 | Azure SQL Database (`ncpeh-db`) | General Purpose service tier, serverless compute tier, Gen5 hardware | Gratis, innenfor grensen i gratistilbudet | $0 |
-| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`) | Flex Consumption plan | $0.000026 per GB-sekund, utover de 100 000 gratis i måneden for en subscription | Vanligvis $0 |
-| Azure Key Vault, Application Insights, Azure Storage og Azure Container Instances, for hver function app, oppkalt etter den | Key Vaults: Standard tier. Lagringskontoer: Standard performance tier, locally redundant | | Øre, innenfor de 5 GB logger i måneden som er gratis |
+| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`, og `ncpeh-idp-migrate`, `ncpeh-api-migrate`, `ncpeh-treatment-migrate`, `ncpeh-portal-migrate`) | Flex Consumption plan | $0.000026 per GB-sekund, utover de 100 000 gratis i måneden for en subscription | Vanligvis $0 |
+| Azure Private Link, det private endepunktet til databasen i `ncpeh-network` | | $0.01 per time, og $0.01 per GB hver vei | $7.30 |
+| Azure DNS, den private DNS-sonen `privatelink.database.windows.net` i `ncpeh-network` | | $0.50 per måned, og $0.40 per million oppslag | $0.50 |
+| Azure Virtual Network (`ncpeh-network`), med integrasjonen av function appene | | Gratis | $0 |
+| Azure Key Vault, Application Insights og Azure Storage, for hver function app, oppkalt etter den | Key Vaults: Standard tier. Lagringskontoer: Standard performance tier, locally redundant | | Øre, innenfor de 5 GB logger i måneden som er gratis |
 | Azure Event Hubs (`ncpeh-events`), én throughput unit, med `disclosures` satt til `kafka` | Standard tier, det laveste med Kafka-endepunktet | $0.03 per time | $22 |
 
-Navnene er de stacken gir ressursene, som Pulumi legger til et tilfeldig suffiks på i Azure. Container Instances kjører
-migrate-adminprosessene, så bare function appene med en database har dem.
+Navnene er de stacken gir ressursene, som Pulumi legger til et tilfeldig suffiks på i Azure. Bare appene med en
+database har en migrate-function app, som kjører når stacken rulles ut.
 
-Brukt eller ubrukt koster det rundt $5 til $8 i måneden, det meste for registeret, og $22 mer med Event Hubs.
+Brukt eller ubrukt koster det rundt $8 til $11 i måneden, rundt $8 av det for det private endepunktet og den private
+DNS-sonen, resten for varslene, og $22 mer med Event Hubs.
 
 Gratistilbudet gir databasen 100 000 vCore-sekunder med beregning i måneden, 32 GB data og 32 GB sikkerhetskopier, og
 nullstilles ved starten av hver kalendermåned. En database som er oppe, faktureres for minst en halv vCore, så
@@ -531,6 +546,14 @@ Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deplo
   stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
   prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
   portalen er testet med kall skrevet slik verten skriver dem, også i native imaget.
+- **Migrate-function appene.** deploy-azure kjører hver migrate-adminprosess i en egen function app, som maskinen som
+  ruller ut, kaller med `curl`, og som må bli ferdig innen sine 200 sekunder. Sjekk at migreringene til alle de fire
+  appene kjører gjennom dem ved første utrulling, og igjen med databasen pauset, som den vekker.
+- **Det virtuelle nettverket.** Appene skal nå databasen gjennom det private endepunktet, som den private DNS-sonen
+  oversetter navnet til i nettverket, og ingenting annet i Azure skal nå den: sjekk at serveren ikke har noen
+  brannmurregel for Azure-tjenester, og at appene kobler seg til. Med all utgående trafikk gjennom nettverket, sjekk
+  også at de fortsatt når Key Vault-referansene sine, lagringskontoene sine, de offentlige URL-ene til hverandre,
+  Event Hubs-navnerommet med `disclosures` satt til `kafka`, og internett.
 - **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
   klient-id-ene allerede er tatt. Slett stacken for å endre dem.
 

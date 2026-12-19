@@ -43,6 +43,25 @@ class DeployTest {
       .containsPattern("""ncpeh_portal -+> ncpeh_events\b.*Kafka""")
   }
 
+  /// Every app, and the function app of the migrate admin process of each app with a database, sends its outbound
+  /// traffic through the subnet of function apps of the network, and reaches the database at its private endpoint
+  /// there, which the firewall of the server doesn't let other Azure services past
+  @Test
+  fun virtualNetwork() {
+    val plantUml = plantUml(settings)
+    val apps = listOf("ncpeh_sources", "ncpeh_idp", "ncpeh_api", "ncpeh_treatment", "ncpeh_portal")
+    val withDatabase = apps - "ncpeh_sources"
+    val functions = (apps + withDatabase.map { "${it}_migrate" })
+    assertThat(Regex("""^(\w+) \.+> ncpeh_network_functions\b""", RegexOption.MULTILINE).findAll(plantUml)
+      .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(functions)
+    assertThat(plantUml).contains("<<private endpoint>> as ncpeh_db_endpoint")
+    assertThat(Regex("""^(\w+) -+> ncpeh_db_endpoint : TDS""", RegexOption.MULTILINE).findAll(plantUml)
+      .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(withDatabase + withDatabase.map { "${it}_migrate" })
+    assertThat(Regex("""^(\w+) -+> ncpeh_db : TDS""", RegexOption.MULTILINE).findAll(plantUml)
+      .map { it.groupValues[1] }.toList()).containsExactly("deployer")
+    assertThat(plantUml).doesNotContain("Azure services")
+  }
+
   private fun plantUml(settings: Map<String, String>): String =
     Deploy.diagram()
       .configuration("ncpeh", "test", settings.mapKeys { "ncpeh:${it.key}" } + ("azure-native:location" to "swedencentral"))

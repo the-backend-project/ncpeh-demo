@@ -26,7 +26,7 @@ class AppsTest {
 
   private val namespace = "/subscriptions/0000/resourceGroups/ncpeh-events1234/providers/Microsoft.EventHub/namespaces/ncpeh-events5678"
   private val databaseId = "/subscriptions/0000/resourceGroups/ncpeh-db1234/providers/Microsoft.Sql/servers/ncpeh-db5678/databases/ncpeh-db9012"
-  private val registryId = "/subscriptions/0000/resourceGroups/ncpeh-registry1234/providers/Microsoft.ContainerRegistry/registries/ncpehregistry5678"
+  private val virtualNetworkId = "/subscriptions/0000/resourceGroups/ncpeh-network1234/providers/Microsoft.Network/virtualNetworks/ncpeh-network5678"
   private val connectionString = "Endpoint=sb://ncpeh-events5678.servicebus.windows.net/;SharedAccessKeyName=r;SharedAccessKey=k"
   private val settings = Settings(
     images = Settings.Images("api:amd64", "sources:amd64", "portal:amd64", "treatment:amd64", "idp:amd64"),
@@ -53,8 +53,12 @@ class AppsTest {
   /// published to Event Hubs, and of those delivered over HTTP
   private val environments = mutableMapOf<String, Map<String, String>>()
   private val httpEnvironments = mutableMapOf<String, Map<String, String>>()
-  /// The database and registry each app with a database is given, by the app's image
-  private val shared = mutableMapOf<String, Pair<String, String>>()
+  /// The database each app with a database is given, by the app's image
+  private val shared = mutableMapOf<String, String>()
+  /// The virtual network each app is given, by the app's image, of the disclosures published to Event Hubs, and of
+  /// those delivered over HTTP
+  private val networks = mutableMapOf<String, String>()
+  private val httpNetworks = mutableMapOf<String, String>()
   private val args = mutableMapOf<String, FunctionsAppArgs>()
   private val httpArgs = mutableMapOf<String, FunctionsAppArgs>()
 
@@ -81,22 +85,22 @@ class AppsTest {
         urls,
         settings.copy(disclosures = "kafka", apiClientKey = null, apiJwks = null),
         Output.of(databaseId),
-        Output.of(registryId),
+        Output.of(virtualNetworkId),
         Apps.Disclosures.Kafka(
           EventHubsAccess("ncpeh-api", Output.of(namespace), ComponentResourceOptions.Empty),
           EventHubsAccess("ncpeh-portal", Output.of(namespace), ComponentResourceOptions.Empty),
         ),
       )
-      val http = Apps(urls, settings, Output.of(databaseId), Output.of(registryId), Apps.Disclosures.Http)
+      val http = Apps(urls, settings, Output.of(databaseId), Output.of(virtualNetworkId), Apps.Disclosures.Http)
       for (app in listOf(kafka.sources, kafka.identityProvider, kafka.api, kafka.treatment, kafka.portal)) {
         args[app.image()] = app
-        app.database()?.let { db ->
-          Output.tuple(db.databaseId(), db.registryId()).applyValue { t -> shared[app.image()] = t.t1!! to t.t2!!; null }
-        }
+        app.database()?.let { db -> db.databaseId().applyValue { shared[app.image()] = it; null } }
+        app.virtualNetworkId()?.applyValue { networks[app.image()] = it; null }
         resolve(app, environments)
       }
-      for (app in listOf(http.api, http.portal)) {
+      for (app in listOf(http.sources, http.identityProvider, http.api, http.treatment, http.portal)) {
         httpArgs[app.image()] = app
+        app.virtualNetworkId()?.applyValue { httpNetworks[app.image()] = it; null }
         resolve(app, httpEnvironments)
       }
     }.throwOnError()
@@ -237,7 +241,7 @@ class AppsTest {
   }
 
   @Test
-  fun `the apps with a database share one database and one registry, each in a schema and role of its own`() {
+  fun `the apps with a database share one database, each in a schema and role of its own`() {
     val databases = listOf("idp:amd64", "api:amd64", "treatment:amd64", "portal:amd64")
       .associateWith { args.getValue(it).database()!! }
     assertThat(databases.mapValues { it.value.schema() to it.value.role() }).isEqualTo(mapOf(
@@ -247,7 +251,14 @@ class AppsTest {
       "portal:amd64" to ("ncpeh_portal" to "NcpehPortal"),
     ))
     assertThat(shared.keys).containsExactlyInAnyOrderElementsOf(databases.keys)
-    assertThat(shared.values).allSatisfy { assertThat(it).isEqualTo(databaseId to registryId) }
+    assertThat(shared.values).allSatisfy { assertThat(it).isEqualTo(databaseId) }
+  }
+
+  @Test
+  fun `every app, the stubs included, is integrated with the virtual network`() {
+    val apps = listOf("sources:amd64", "idp:amd64", "api:amd64", "treatment:amd64", "portal:amd64")
+    assertThat(networks).isEqualTo(apps.associateWith { virtualNetworkId })
+    assertThat(httpNetworks).isEqualTo(apps.associateWith { virtualNetworkId })
   }
 
   @Test

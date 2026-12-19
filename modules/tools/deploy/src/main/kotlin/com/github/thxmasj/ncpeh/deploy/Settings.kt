@@ -14,7 +14,7 @@ import com.pulumi.core.TypeShape
 /// @param treatmentClientSecretHash the BCrypt hash of the secret of the client the treatment app signs doctors in as,
 ///                                which the identity provider imports
 /// @param citizenPortalClientSecretHash the BCrypt hash of the secret of the client which looks up the access logs
-/// @param database                the settings of the database the apps share
+/// @param database                the settings of the database the apps share, reached in the virtual network
 /// @param disclosures             how the disclosures go from the API to the portal: `http`, or `kafka` by Event Hubs
 /// @param apiClientKey            the private key of the client the API delivers the disclosures to the portal as, over
 ///                                HTTP, or null if they go by Event Hubs
@@ -57,13 +57,15 @@ internal data class Settings(
       "ghcr.io/the-backend-project/identity-provider-api:0.6.0@sha256:ca75c3365952dd32f41cf635182dab7403831173d711c79441119d6c95433047"
 
     /// The settings of the stack, with the defaults of `Pulumi.yaml` for those it doesn't have
-    fun of(config: Config): Settings {
+    ///
+    /// @param virtualNetworkId the resource id of the virtual network the database gets its private endpoint in
+    fun of(config: Config, virtualNetworkId: Output<String>): Settings {
       val disclosures = config.get("disclosures").orElse("http")
       require(disclosures == "http" || disclosures == "kafka") { "The stack setting disclosures is http or kafka, not $disclosures" }
-      return of(config, disclosures)
+      return of(config, disclosures, virtualNetworkId)
     }
 
-    private fun of(config: Config, disclosures: String) = Settings(
+    private fun of(config: Config, disclosures: String, virtualNetworkId: Output<String>) = Settings(
       images = Images(
         api = config.get("apiImage").orElse("ncpeh-api:amd64"),
         sources = config.get("sourcesImage").orElse("ncpeh-sources:amd64"),
@@ -81,7 +83,7 @@ internal data class Settings(
       ncpJwks = config.require("ncpJwks"),
       professionalOrganisation = config.get("professionalOrganisation").orElse("Karolinska University Hospital (demo)"),
       apiInstanceMemory = config.getInteger("apiInstanceMemory").orElse(4096),
-      database = database(config),
+      database = database(config, virtualNetworkId),
       disclosures = disclosures,
       // Only the API's client delivering the disclosures over HTTP needs them
       apiClientKey = if (disclosures == "http") config.requireSecret("apiClientKey") else null,
@@ -92,9 +94,10 @@ internal data class Settings(
     )
 
     /// The settings of the database the stack configuration has, with deploy-azure's defaults for the others, but for
-    /// the free offer, which the database uses unless the configuration says otherwise
-    private fun database(config: Config): SqlDatabaseArgs {
-      val database = sqlDatabaseArgs()
+    /// the free offer, which the database uses unless the configuration says otherwise, and the virtual network, which
+    /// it is reached in at a private endpoint
+    private fun database(config: Config, virtualNetworkId: Output<String>): SqlDatabaseArgs {
+      val database = sqlDatabaseArgs().virtualNetworkId(virtualNetworkId)
       config.getInteger("databaseAutoPauseDelay").ifPresent { database.autoPauseDelay(it) }
       database.useFreeLimit(config.getBoolean("databaseUseFreeLimit").orElse(true))
       config.getInteger("databaseMaxSize").ifPresent { database.maxSize(it) }

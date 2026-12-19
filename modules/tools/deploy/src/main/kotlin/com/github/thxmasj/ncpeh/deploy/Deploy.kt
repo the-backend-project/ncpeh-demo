@@ -1,12 +1,12 @@
 package com.github.thxmasj.ncpeh.deploy
 
-import com.github.thxmasj.backend.deploy.ContainerRegistry
 import com.github.thxmasj.backend.deploy.DeploymentDiagram
 import com.github.thxmasj.backend.deploy.EventHubs
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsApp
 import com.github.thxmasj.backend.deploy.FunctionsAppName
 import com.github.thxmasj.backend.deploy.SqlDatabase
+import com.github.thxmasj.backend.deploy.VirtualNetwork
 import com.pulumi.Context
 import com.pulumi.Pulumi
 import com.pulumi.command.local.Command
@@ -23,9 +23,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 /// `Pulumi.yaml`, which `bin/configure-azure.sh` sets up. Each process, and the identity provider of the backend
 /// project, is a function app of its own, made with the `FunctionsApp` component of deploy-azure. The apps but the
 /// stubs keep their state in one database, each in a schema of its own as in compose.yaml, and their migrate admin
-/// processes are run from one container registry. The API delivers the disclosures to the portal over HTTP, or, with the
-/// setting `disclosures` `kafka`, publishes them to an Event Hubs namespace, which speaks Kafka. [Apps] says what each
-/// is given.
+/// processes are function apps of their own. The function apps are all integrated with one virtual network, in which
+/// the database has a private endpoint, so that no other Azure resource reaches it. The API delivers the disclosures to
+/// the portal over HTTP, or, with the setting `disclosures` `kafka`, publishes them to an Event Hubs namespace, which
+/// speaks Kafka. [Apps] says what each is given.
 ///
 /// The names of the apps, and with them their URLs, are made first, so that the identity provider and the treatment
 /// app can know each other's. An app that fetches from another when it starts, as the API, the portal and the
@@ -65,7 +66,8 @@ object Deploy {
   internal fun diagram(): DeploymentDiagram = DeploymentDiagram.of(::stack).outside(OUTSIDE)
 
   private fun stack(ctx: Context) {
-    val settings = Settings.of(ctx.config())
+    val network = VirtualNetwork("ncpeh-network", ComponentResourceOptions.Empty)
+    val settings = Settings.of(ctx.config(), network.virtualNetworkId())
 
     val idpName = FunctionsAppName("ncpeh-idp", ComponentResourceOptions.Empty)
     val sourcesName = FunctionsAppName("ncpeh-sources", ComponentResourceOptions.Empty)
@@ -75,13 +77,12 @@ object Deploy {
     val http = settings.disclosures == "http"
 
     val database = SqlDatabase("ncpeh-db", settings.database, ComponentResourceOptions.Empty)
-    val registry = ContainerRegistry("ncpeh-registry", ComponentResourceOptions.Empty)
     val eventHubs = if (http) null else EventHubs("ncpeh-events", listOf(Apps.TOPIC), 1, ComponentResourceOptions.Empty)
     val apps = Apps(
       Apps.Urls(idpName.url(), sourcesName.url(), apiName.url(), treatmentName.url(), portalName.url()),
       settings,
       database.databaseId(),
-      registry.registryId(),
+      network.virtualNetworkId(),
       if (eventHubs == null)
         Apps.Disclosures.Http
       else
@@ -124,7 +125,7 @@ object Deploy {
     ctx.export("portalUrl", portal.url())
     eventHubs?.let { ctx.export("eventHubsNamespace", it.namespaceId()) }
     ctx.export("databaseId", database.databaseId())
-    ctx.export("registryId", registry.registryId())
+    ctx.export("virtualNetworkId", network.virtualNetworkId())
   }
 
   /// The nodes of the deployment diagram outside Azure, above it, ordered from left to right as the apps they call: the

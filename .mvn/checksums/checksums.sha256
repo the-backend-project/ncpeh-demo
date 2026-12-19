@@ -472,6 +472,7 @@
 6bcd9a08872b202f83b3f269b4e2c42ec1132acd00b537bbbe84902efa05f58f  io/github/resilience4j/resilience4j-retry/1.7.1/resilience4j-retry-1.7.1.pom
 6bdb69951d72631f7c913d21bb5051375ff94991c7528aeb5c458146803e7de2  com/fasterxml/classmate/1.8.0/classmate-1.8.0.pom
 6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f  org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.jar
+6cb06b860fe0f48cf9fd2ab31658ac505bd4151a063fc671c40698206cec435b  com/github/thxmasj/backend/deploy/deploy-azure/0.8.0/deploy-azure-0.8.0.pom
 6cd534d895e395b6e9616e0eddfbebd4dc4418d4c93552411113c1b448ae8213  io/netty/netty-codec-base/4.2.22.Final/netty-codec-base-4.2.22.Final.pom
 6cdee370194f4b9f742d12ef46528042f480d9bdf3de832de2792e1ae9ffc68d  org/apache/maven/doxia/doxia-site-renderer/2.0.0/doxia-site-renderer-2.0.0.jar
 6cf3495fc2e6ac913a2b7f2e03fb5908fb3f229fb06d3358dc45678d5af3e36e  org/apache/commons/commons-parent/65/commons-parent-65.pom
@@ -785,6 +786,7 @@ b4d6f1e2b9172fb7510e18b14aea4ca5a0646fc8b3a2d70a2ebffa6fe48787dc  org/sonatype/p
 b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38  org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar
 b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454  org/sonatype/oss/oss-parent/7/oss-parent-7.pom
 b5499a3b1c40b16c0671fabe478c9aafeab38160c6fde74a6c13f42d86716ecd  com/github/javaparser/javaparser-core/3.28.2/javaparser-core-3.28.2.jar
+b56680777bd6e936934577f1f9453f5480fdb17974eb6c6676114b290705199a  com/github/thxmasj/backend/deploy/deploy-azure/0.8.0/deploy-azure-0.8.0.jar
 b575d49a21befab8a18a580e9212272420b068afed7c9498488a08d1b65422a8  org/commonmark/commonmark-ext-gfm-tables/0.21.0/commonmark-ext-gfm-tables-0.21.0.pom
 b613357e1bad4dfc1dead801691c9460f9585fe7c6b466bc25186212d7d18487  org/apache/maven/shared/maven-shared-utils/3.4.2/maven-shared-utils-3.4.2.jar
 b658258db2821c165fd3e9bc3b6afae4fb17afbd7d61aef989a572e8a367b19f  io/opentelemetry/instrumentation/opentelemetry-instrumentation-annotations/2.28.0/opentelemetry-instrumentation-annotations-2.28.0.jar

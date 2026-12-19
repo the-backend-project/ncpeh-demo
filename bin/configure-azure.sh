@@ -12,11 +12,14 @@
 # A new stack's secrets are encrypted by the secrets provider in PULUMI_SECRETS_PROVIDER, if set, such as the key in
 # Key Vault that bin/bootstrap-github.sh of deploy-azure makes for the workflow
 # deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in the README.
+# The deployment needs curl besides, which calls the function apps running the migrate admin processes, so this checks
+# that it is there.
 set -e
 cd "$(dirname "$0")/.."
 [ -n "$1" ] || { echo "Usage: bin/configure-azure.sh <stack> [region]" >&2; exit 2; }
 stack=$1
 region=${2:-swedencentral}
+command -v curl > /dev/null || { echo "The deployment needs curl, which calls the migrate function apps" >&2; exit 1; }
 
 pulumi() {
   command pulumi --cwd modules/tools/deploy --stack "$stack" "$@"

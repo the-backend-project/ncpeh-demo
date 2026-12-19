@@ -304,8 +304,9 @@ The identity provider isn't built from this repository: the backend project publ
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
 `FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
 identity provider, is a function app of its own. The apps but the stubs, which keep nothing, share one Azure SQL
-database, each in a schema of its own, as they do locally, and their migrate admin processes are run from one container
-registry. The API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a Kafka broker
+database, each in a schema of its own, as they do locally, and the migrate admin process of each is a function app of
+its own. The function apps are integrated with one virtual network, in which the database has a private endpoint. The
+API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a Kafka broker
 would cost a fixed price. With the setting `disclosures` set to `kafka`, they go through [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) instead, which speaks Kafka: the API
 publishes them with the Kafka outbox, as in Compose, and the portal's Functions host consumes them with a Kafka trigger.
@@ -313,17 +314,21 @@ Read deploy-azure's README for what it deploys for each app, and how.
 
 ![The deployment to Azure](docs/images/deployment.svg)
 
-The diagram is a UML deployment diagram. Each app in Azure is a function app, and each, like the database's server and
-the container registry, is in a resource group of its own. Nothing is in a virtual network: the apps are reached at the
-public URLs of their function apps, also by each other, and the database at the public endpoint of its server, which its
-firewall lets Azure services and the deploying machine through, with Microsoft Entra authentication only, as
-deploy-azure's [Limitations](https://github.com/the-backend-project/deploy-azure#limitations) describe. With
-`disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path
-from the API to the portal. Left out of the diagram: each app's storage account, managed identities, Application
-Insights and alerts, and, for an app with a database, its migrate admin process in Container Instances, which is run
-from the container registry, as deploy-azure's [What is
-deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
-which the deploying machine creates them all through.
+The diagram is a UML deployment diagram. Each app in Azure is a function app, and each app with a database has a
+second one, `-migrate`, which runs its migrate admin process when the deploying machine calls it. Each app, like the
+database's server and the virtual network, is in a resource group of its own. The function apps, the stubs' too, are
+integrated with the network's subnet `functions`, which all their outbound traffic goes through, and the database's
+server has a private endpoint in its subnet `private-endpoints`, which a private DNS zone of the network resolves the
+server's name to, as deploy-azure's [The virtual
+network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) describes. So the apps reach the
+database in the network, and no other Azure resource reaches it: its firewall lets only the deploying machine through,
+at the public endpoint, which provisioning needs, with Microsoft Entra authentication only. The rest stays public, as
+deploy-azure leaves it: the apps are reached at the public URLs of their function apps, also by each other, and their
+Key Vaults and storage accounts, and the Event Hubs namespace, at their public endpoints. With `disclosures` set to
+`kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
+portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, as
+deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and
+Azure Resource Manager, which the deploying machine creates them all through.
 
 What goes over the HTTPS paths:
 
@@ -347,9 +352,9 @@ selected in `modules/tools/deploy`, or of the stack named in `DEPLOY_STACK`, und
 Azure, and needs no Docker, but it reads the configuration with `pulumi config --show-secrets`, so it needs the stack's
 secrets provider, such as `PULUMI_CONFIG_PASSPHRASE`. The diagram above is of a stack with the defaults, delivering the
 disclosures over HTTP. The nodes outside Azure are given in `Deploy.kt`, and `DeployTest` checks that their paths reach
-the apps and the database. The icons are Microsoft's [Azure architecture
-icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in architecture diagrams and
-documentation. Draw it again after changing the deployment.
+the apps and the database, and that the apps reach the database at its private endpoint in the network. The icons are
+Microsoft's [Azure architecture icons](https://learn.microsoft.com/azure/architecture/icons/), whose terms allow them in
+architecture diagrams and documentation. Draw it again after changing the deployment.
 
 | App | Schema of the database | Is given the URL of | Disclosures |
 |---|---|---|---|
@@ -412,7 +417,8 @@ The images are set by each run and aren't committed. Set up once, outside the co
 ### Deploying
 
 A stack of one's own is deployed from a machine, with the images built there or those of a release. The requirements
-are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of [its
+are deploy-azure's: Java, Maven, Docker, `curl`, which calls the migrate function apps, the Pulumi and Azure CLIs, and
+the resource providers of [its
 requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs only with `disclosures` set
 to `kafka`, in a subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can
 create Azure SQL servers. From the repository root:
@@ -456,8 +462,10 @@ java -cp '../../apps/ncpeh/api/target/lib/*' ../../../bin/NcpClient.java summary
   "$(pulumi config get ncpClientKey --stack demo)" 14835840264
 ```
 
-`pulumi destroy` deletes it all again. A stack deployed before the apps shared a database and a registry, each with
-one of its own, gets the shared ones at the next `pulumi up`, which deletes the old databases with their data.
+`pulumi destroy` deletes it all again. A stack deployed before the apps shared a database, each with one of its own,
+gets the shared one at the next `pulumi up`, which deletes the old databases with their data. A stack deployed with a
+container registry, which ran the migrate admin processes in Container Instances, deletes it at the next `pulumi up`,
+and moves its apps into the virtual network.
 
 | Key | Default | Description |
 |---|---|---|
@@ -478,8 +486,9 @@ The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pul
 ### Costs
 
 Most of it scales to zero: the function apps cost only while they handle requests, and the database is free, within
-the monthly limit of the free offer. The container registry, which the migrate admin processes pull the images from,
-has a fixed price, and so has, with `disclosures` set to `kafka`, the Event Hubs namespace. See deploy-azure's
+the monthly limit of the free offer. The private endpoint of the database, and the private DNS zone of the network, have
+a fixed price, and so has, with `disclosures` set to `kafka`, the Event Hubs namespace. The virtual network and the
+integration of the function apps with it cost nothing. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
 What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
@@ -487,17 +496,20 @@ defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not t
 
 | What | Plan or tier | Price | A month |
 |---|---|---|---|
-| Azure Container Registry (`ncpeh-registry`) | Basic tier | $0.17 a day | $5 |
 | Azure Monitor alerts, three for each function app, every 15 minutes | | | A few dollars |
 | Azure SQL Database (`ncpeh-db`) | General Purpose service tier, serverless compute tier, Gen5 hardware | Free, within the limit of the free offer | $0 |
-| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`) | Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
-| Azure Key Vault, Application Insights, Azure Storage and Azure Container Instances, for each function app, named after it | Key Vaults: Standard tier. Storage accounts: Standard performance tier, locally redundant | | Cents, within the 5 GB of logs a month that are free |
+| Azure Functions (`ncpeh-idp`, `ncpeh-sources`, `ncpeh-api`, `ncpeh-treatment`, `ncpeh-portal`, and `ncpeh-idp-migrate`, `ncpeh-api-migrate`, `ncpeh-treatment-migrate`, `ncpeh-portal-migrate`) | Flex Consumption plan | $0.000026 a GB-second, beyond the free 100,000 a month of a subscription | Usually $0 |
+| Azure Private Link, the private endpoint of the database in `ncpeh-network` | | $0.01 an hour, and $0.01 a GB each way | $7.30 |
+| Azure DNS, the private DNS zone `privatelink.database.windows.net` of `ncpeh-network` | | $0.50 a month, and $0.40 a million queries | $0.50 |
+| Azure Virtual Network (`ncpeh-network`), with the integration of the function apps | | Free | $0 |
+| Azure Key Vault, Application Insights and Azure Storage, for each function app, named after it | Key Vaults: Standard tier. Storage accounts: Standard performance tier, locally redundant | | Cents, within the 5 GB of logs a month that are free |
 | Azure Event Hubs (`ncpeh-events`), one throughput unit, with `disclosures` set to `kafka` | Standard tier, the lowest with the Kafka endpoint | $0.03 an hour | $22 |
 
-The names are those the stack gives the resources, which Pulumi adds a random suffix to in Azure. Container Instances
-run the migrate admin processes, so only the function apps with a database have them.
+The names are those the stack gives the resources, which Pulumi adds a random suffix to in Azure. Only the apps with a
+database have a migrate function app, which runs when the stack is deployed.
 
-Unused or used, it costs around $5 to $8 a month, most of it the registry, and $22 more with Event Hubs.
+Unused or used, it costs around $8 to $11 a month, about $8 of it the private endpoint and the private DNS zone, the
+rest the alerts, and $22 more with Event Hubs.
 
 The free offer gives the database 100,000 vCore-seconds of compute a month, 32 GB of data and 32 GB of backups, and
 resets at the start of each calendar month. A database that is up is billed for at least half a vCore, so the
@@ -530,6 +542,14 @@ The deployment has not run in Azure yet, from a machine or from `deploy.yml`. Wh
   string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
   hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
   `KafkaTriggerFilter` is tested with invocations written as the host writes them, also in its native image.
+- **The migrate function apps.** deploy-azure runs each migrate admin process in a function app of its own, which the
+  deploying machine calls with `curl`, and which must finish within its 200 seconds. Check that the migrations of all
+  four apps run through them on a first deployment, and again with the database paused, which it resumes from.
+- **The virtual network.** The apps should reach the database through its private endpoint, which the private DNS zone
+  resolves its name to in the network, and nothing else from Azure should: check that the server has no firewall rule
+  for Azure services, and that the apps connect. With all their outbound traffic going through the network, check too
+  that they still reach their Key Vault references, their storage accounts, each other's public URLs, the Event Hubs
+  namespace with `disclosures` set to `kafka`, and the internet.
 - **`ncp-se` and `ncpeh-api` are registered once.** New keys in the stack's configuration aren't taken, as their
   client ids are taken. Destroy the stack to change them.
 
