@@ -289,7 +289,8 @@ bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjo
 | `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
 
 Imagene bygges parallelt, i én jobb hver, og sammendraget av releasens kjøring lister digesten til hvert image, som en
-utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Feiler et image å bygge, kjør de feilede jobbene
+utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Workflowen `deploy.yml` ruller ut en release
+til Azure (se [Utrulling av en release](#utrulling-av-en-release)). Feiler et image å bygge, kjør de feilede jobbene
 i kjøringen på nytt, som bare bygger og pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
 tokenet til workflowen kan ikke endre det, så etter den første releasen gjør en eier av organisasjonen hver av de fire
 pakkene offentlige, under Package settings, Danger Zone, Change visibility, som for imagene til backend-prosjektet.
@@ -365,9 +366,53 @@ API-et, som API-et rulles ut etter. Hver app med en database har en egen rolle, 
 til skjemaet, som i Compose, og egne brukere, oppkalt etter appen. `AppsTest` sjekker hva hver app får, under Pulumis
 mocks.
 
+### Utrulling av en release
+
+Workflowen `deploy.yml` ruller ut en release (se [Utgivelser](#utgivelser)) til stacken `demo`. Kjør den fra
+Actions-fanen, eller med `gh workflow run deploy.yml`, eventuelt med `-f tag=<versjon>`. Uten tag ruller den ut den
+siste releasen. Den slår opp digestene til releasens fire images på ghcr.io og tar imaget til identitetsleverandøren
+fra `compose.yaml` ved releasens tag, det som releasen av backend-prosjektet i `backend.version` publiserte. Så kaller
+den workflowen [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml)
+i agents-repositoriet. Den logger inn i Azure med OpenID Connect, setter imagene i stackens konfigurasjon, låst med
+digest, og kjører `pulumi up`. Den bygger også Pulumi-programmet fra grenen workflowen kjøres fra, vanligvis `main`.
+Til slutt kjører den `bin/check-azure.sh demo`, og utrullingen feiler hvis sjekken feiler. Sjekken ber om et
+sammendrag som `ncp-se`, gjennom den utrullede identitetsleverandøren og API-et, og slår opp utleveringen i
+innbyggerportalens tilgangslogg, slik `bin/check-compose.sh` gjør i Compose. Den prøver hvert steg på nytt i opptil 10
+minutter, fordi appene skalerer til null og databasen pauser (se [Ikke prøvd ennå](#ikke-prøvd-ennå)). Sammendraget av
+kjøringen lister releasen og stackens outputs, URL-ene til appene.
+
+Stackens konfigurasjon er sjekket inn, som `modules/tools/deploy/Pulumi.demo.yaml`: nøklene og hemmelighetene som
+`bin/configure-azure.sh` lager, kryptert med en nøkkel i Key Vault, så ingenting hemmelig ligger i klartekst i
+repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp én gang, utenfor koden:
+
+1. En Owner av Azure-subscriptionen kjører
+   [`bin/bootstrap-github.sh`](https://github.com/the-backend-project/deploy-azure#deploying-from-github-actions) i
+   deploy-azure for dette repositoriet og GitHub-miljøet `azure`. Det lager Pulumi-backenden i Azure Blob Storage,
+   Key Vault-nøkkelen som krypterer stackens hemmeligheter, og en service principal som miljøet logger inn som med
+   OpenID Connect. Det setter også miljøets variabler. Vurder påkrevde godkjennere på miljøet, siden en kjøring ruller
+   ut med en gang.
+2. Den som kjørte det, og som har tilgang til tilstanden og nøkkelen, lager stackens konfigurasjon med dem, logget inn
+   med `az login`, etter `mvn package -DskipTests`, og sjekker den inn:
+
+   ```shell
+   export PULUMI_BACKEND_URL=<variabelen PULUMI_BACKEND_URL i miljøet azure>
+   export PULUMI_SECRETS_PROVIDER=<variabelen PULUMI_SECRETS_PROVIDER i miljøet azure>
+   pulumi login "$PULUMI_BACKEND_URL"
+   bin/configure-azure.sh demo
+   git add modules/tools/deploy/Pulumi.demo.yaml
+   ```
+
+   `gh variable list --env azure` lister variablene. Innstillinger fra tabellen nedenfor, som `alertEmails`, går i samme
+   fil. Ikke kjør `pulumi up` på stacken fra maskinen: service principalen som ruller ut en stack, blir
+   Entra-administrator for databaseserveren, så rull den ut bare fra workflowen (se [The server
+   administrator](https://github.com/the-backend-project/deploy-azure#the-server-administrator) i deploy-azure).
+3. Etter den første releasen gjør en eier av organisasjonen de fire pakkene offentlige, slik
+   [Utgivelser](#utgivelser) sier. Workflowen kan hente dem før det også, siden den logger inn på ghcr.io med
+   workflowens token.
+
 ### Utrulling
 
-Kravene er de til deploy-azure: Java, Maven, Docker, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
+En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til deploy-azure: Java, Maven, Docker, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
 [kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
 til `kafka`, i en subscription og en [region](https://github.com/the-backend-project/deploy-azure#regions) der du kan
 opprette Azure SQL-servere. Fra roten av repositoriet:
@@ -469,7 +514,7 @@ $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagr
 
 ### Ikke prøvd ennå
 
-Utrullingen har ikke kjørt i Azure ennå. Dette kan trenge oppmerksomhet når den gjør det:
+Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deploy.yml`. Dette kan trenge oppmerksomhet når den gjør det:
 
 - **Kaldstarter.** Et sammendrag som etterspørres etter en stund uten forespørsler, starter behandlingsappen, API-et,
   som laster validatoren på 15 til 20 s (se [Begrensninger](#begrensninger)), og identitetsleverandøren, og kan vekke

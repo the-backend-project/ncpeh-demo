@@ -9,6 +9,9 @@
 #   bin/configure-azure.sh <stack> [region]
 #
 # The region defaults to swedencentral, where the deployment of deploy-azure has been tested.
+# A new stack's secrets are encrypted by the secrets provider in PULUMI_SECRETS_PROVIDER, if set, such as the key in
+# Key Vault that bin/bootstrap-github.sh of deploy-azure makes for the workflow
+# deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in the README.
 set -e
 cd "$(dirname "$0")/.."
 [ -n "$1" ] || { echo "Usage: bin/configure-azure.sh <stack> [region]" >&2; exit 2; }
@@ -30,7 +33,8 @@ secret() {
   echo "Set $1"
 }
 
-command pulumi --cwd modules/tools/deploy stack select --create "$stack"
+command pulumi --cwd modules/tools/deploy stack select --create \
+  ${PULUMI_SECRETS_PROVIDER:+--secrets-provider "$PULUMI_SECRETS_PROVIDER"} "$stack"
 
 has azure-native:location || pulumi config set azure-native:location "$region"
 

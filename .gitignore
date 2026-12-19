@@ -5,5 +5,7 @@ target
 # The keys of the demo, made by bin/generate-keys.sh
 compose/*.env
 compose/ncp-se.jwks.json
-# The configuration of each stack of the deployment to Azure, made by bin/configure-azure.sh
+# The configuration of each stack of the deployment to Azure, made by bin/configure-azure.sh, but for that of the stack
+# the workflow deploy.yml deploys, whose secrets are encrypted with a key in Key Vault
 modules/tools/deploy/Pulumi.*.yaml
+!modules/tools/deploy/Pulumi.demo.yaml

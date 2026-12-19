@@ -1,0 +1,63 @@
+name: Deploy
+
+# Deploys a release to the stack demo in Azure, with the workflow deploy-azure.yml of the-backend-project/agents, and
+# checks with bin/check-azure.sh that a summary is answered and its disclosure logged. The images are those release.yml
+# published for the release, pinned by digest, and the identity provider's the one of compose.yaml at the release's tag.
+# The stack's configuration, with its keys and secrets, is modules/tools/deploy/Pulumi.demo.yaml, and the GitHub
+# environment azure is set up by bin/bootstrap-github.sh of deploy-azure (see "Deploying a release" in the README).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the release to deploy, or empty for the latest release
+        type: string
+        default: ''
+
+jobs:
+  # The settings of the stack for the release, one key=value on each line
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Reads the images, which may still be private packages of the repository
+      packages: read
+    outputs:
+      config: ${{ steps.images.outputs.config }}
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Log in to ghcr.io
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: images
+        run: |
+          tag=${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          echo "Deploying release \`$tag\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo 'config<<EOF'
+            for setting in apiImage=ncpeh-api sourcesImage=ncpeh-sources portalImage=ncpeh-portal \
+                treatmentImage=ncpeh-treatment; do
+              image=ghcr.io/the-backend-project/${setting#*=}
+              digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{json .Manifest}}' | jq -r .digest)
+              echo "${setting%%=*}=$image@$digest"
+            done
+            gh api "repos/$GITHUB_REPOSITORY/contents/compose.yaml?ref=$tag" --jq .content | base64 -d \
+              | sed -n 's/^x-identity-provider-image: &identity-provider-image /identityProviderImage=/p'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: images
+    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    with:
+      working-directory: modules/tools/deploy
+      stack: demo
+      # The API's jars too, which bin/check-azure.sh runs bin/NcpClient.java with
+      maven-args: -pl :ncpeh-deploy,:ncpeh-api -am
+      servers: github github-transport-kafka github-deploy-azure
+      config: ${{ needs.images.outputs.config }}
+      check: bin/check-azure.sh "$STACK"
