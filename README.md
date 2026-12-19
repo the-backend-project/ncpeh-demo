@@ -289,7 +289,8 @@ once the build of `main` has passed, by creating a GitHub release whose tag is t
 | `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
 
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
-by which a deployment pins the image it runs, as a tag can be pushed again. If an image fails to build, re-run the
+by which a deployment pins the image it runs, as a tag can be pushed again. The workflow `deploy.yml` deploys a release
+to Azure (see [Deploying a release](#deploying-a-release)). If an image fails to build, re-run the
 failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
 of the four packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend
@@ -366,9 +367,52 @@ deployed, `compose/register-clients.sh` registers `ncp-se` with it from the depl
 its migrate admin process grants access to its schema, as in Compose, and users of its own, named after it. `AppsTest`
 checks what each app is given, under Pulumi's mocks.
 
+### Deploying a release
+
+The workflow `deploy.yml` deploys a release (see [Releasing](#releasing)) to the stack `demo`. Run it from the Actions
+tab, or with `gh workflow run deploy.yml`, optionally with `-f tag=<version>`. Without a tag it deploys the latest
+release. It looks up the digests of the release's four images on ghcr.io and takes the identity provider's image from
+`compose.yaml` at the release's tag, the one the release of the backend project in `backend.version` published. Then it
+calls the workflow [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml)
+of the agents repository. That workflow logs in to Azure with OpenID Connect, sets the images in the stack's
+configuration, pinned by digest, and runs `pulumi up`. It also builds the Pulumi program from the branch the workflow
+is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
+check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
+citizen portal's access log, as `bin/check-compose.sh` does in Compose. It retries each step for up to 10 minutes,
+because the apps scale to zero and the database pauses (see [Not tried yet](#not-tried-yet)). The run's summary lists
+the release, and the stack's outputs, the URLs of the apps.
+
+The stack's configuration is committed, as `modules/tools/deploy/Pulumi.demo.yaml`: the keys and secrets that
+`bin/configure-azure.sh` makes, encrypted with a key in Key Vault, so nothing secret is in the repository in plain text.
+The images are set by each run and aren't committed. Set up once, outside the code:
+
+1. An Owner of the Azure subscription runs deploy-azure's
+   [`bin/bootstrap-github.sh`](https://github.com/the-backend-project/deploy-azure#deploying-from-github-actions) for
+   this repository and the GitHub environment `azure`. It makes the Pulumi backend in Azure Blob Storage, the Key Vault
+   key that encrypts the stack's secrets, and a service principal that the environment logs in as with OpenID Connect.
+   It also sets the environment's variables. Consider required reviewers on the environment, as a run deploys at once.
+2. The one who ran it, who has access to that state and key, makes the stack's configuration with them, logged in
+   with `az login`, after `mvn package -DskipTests`, and commits it:
+
+   ```shell
+   export PULUMI_BACKEND_URL=<the variable PULUMI_BACKEND_URL of the environment azure>
+   export PULUMI_SECRETS_PROVIDER=<the variable PULUMI_SECRETS_PROVIDER of the environment azure>
+   pulumi login "$PULUMI_BACKEND_URL"
+   bin/configure-azure.sh demo
+   git add modules/tools/deploy/Pulumi.demo.yaml
+   ```
+
+   `gh variable list --env azure` lists the variables. Settings of the table below, such as `alertEmails`, go into the
+   same file. Don't run `pulumi up` on the stack from the machine: the service principal deploying a stack becomes the
+   Entra administrator of its database server, so deploy it from the workflow only (see deploy-azure's [The server
+   administrator](https://github.com/the-backend-project/deploy-azure#the-server-administrator)).
+3. After the first release, an owner of the organization makes the four packages public, as [Releasing](#releasing)
+   says. The workflow can pull them before that too, as it logs in to ghcr.io with the workflow's token.
+
 ### Deploying
 
-The requirements are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of [its
+A stack of one's own is deployed from a machine, with the images built there or those of a release. The requirements
+are deploy-azure's: Java, Maven, Docker, the Pulumi and Azure CLIs, and the resource providers of [its
 requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs only with `disclosures` set
 to `kafka`, in a subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can
 create Azure SQL servers. From the repository root:
@@ -469,7 +513,7 @@ calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
 
-The deployment has not run in Azure yet. What may need attention when it does:
+The deployment has not run in Azure yet, from a machine or from `deploy.yml`. What may need attention when it does:
 
 - **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
   validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
