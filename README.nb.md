@@ -14,7 +14,7 @@ utrulling til Azure Functions.
 **Hva det ikke er:** Norges kontaktpunkt, eller koblet til MyHealth@EU. De nasjonale tjenestene og eID-en er stubber med
 oppdiktede pasienter, og demoen skiller seg fra den virkelige infrastrukturen, som utveksler CDA-dokumenter over IHE
 XCPD og XCA, med SAML-assertions og sertifikater fra eHDSI-PKI-en. Se [MyHealth@EU i dag](#myhealtheu-i-dag) for hvordan
-den skiller seg, og [Mangler](#mangler) for hva som er utelatt.
+den skiller seg, og [Begrensninger](#begrensninger) for hva som er utelatt.
 
 Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
 [HTTP-inboxen](https://the-backend-project.github.io/backend/http-inbox/),
@@ -472,10 +472,10 @@ $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagr
 Utrullingen har ikke kjørt i Azure ennå. Dette kan trenge oppmerksomhet når den gjør det:
 
 - **Kaldstarter.** Et sammendrag som etterspørres etter en stund uten forespørsler, starter behandlingsappen, API-et,
-  som laster validatoren på 15 til 20 s (se [Mangler](#mangler)), og identitetsleverandøren, og kan vekke databasen, noe
-  som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database pauser etter 60
-  minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1` databasen i gang, til
-  prisen for beregningen.
+  som laster validatoren på 15 til 20 s (se [Begrensninger](#begrensninger)), og identitetsleverandøren, og kan vekke
+  databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
+  pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
+  databasen i gang, til prisen for beregningen.
 - **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
   og lager en ny signeringsnøkkel når den starter, som identitetsleverandøren må hente på nytt etter at stubben har
   skalert til null.
@@ -489,7 +489,7 @@ Utrullingen har ikke kjørt i Azure ennå. Dette kan trenge oppmerksomhet når d
 - **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
   klient-id-ene allerede er tatt. Slett stacken for å endre dem.
 
-## Mangler
+## Begrensninger
 
 - **Ikke MyHealth@EU.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
 - **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en til helsepersonellet er også
