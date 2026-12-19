@@ -14,17 +14,19 @@ import com.pulumi.core.Output
 
 /// What each app of the demo is given: its image, its schema of the shared database, its environment, with the URLs of
 /// the apps it talks to, and its functions, as compose.yaml gives them locally. The apps are deployed in the order of
-/// the properties, as each fetches from those before it when it starts.
+/// the properties, as each fetches from those before it when it starts. Each is integrated with the virtual network,
+/// the stubs too, so that they all send their outbound traffic the same way, and those with a database reach it there.
 ///
 /// @param urls       the URLs of the apps, known before they are deployed
 /// @param databaseId the resource id of the database the apps with a database share, each in a schema of its own
-/// @param registryId the resource id of the container registry the migrate admin processes of those apps are run from
+/// @param virtualNetworkId the resource id of the virtual network the function apps, and those of the migrate admin
+///                   processes, are integrated with, in which the database has its private endpoint
 /// @param disclosures how the disclosures go from the API to the portal
 internal class Apps(
   urls: Urls,
   settings: Settings,
   databaseId: Output<String>,
-  registryId: Output<String>,
+  virtualNetworkId: Output<String>,
   disclosures: Disclosures,
 ) {
 
@@ -61,12 +63,13 @@ internal class Apps(
       .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret)))
     .scale(scale().maximumInstanceCount(1))
     .alerts(alerts(settings))
+    .virtualNetworkId(virtualNetworkId)
     .build()
 
   /// The identity provider of the backend project, which signs doctors in with the eID stub and imports the clients of
   /// the treatment app and the citizen portal. The bootstrap client registers ncp-se once it is deployed.
   val identityProvider: FunctionsAppArgs = functionsAppArgs(settings.images.identityProvider)
-    .database(database("identity_provider", "IdentityProvider", databaseId, registryId, settings))
+    .database(database("identity_provider", "IdentityProvider", databaseId, settings))
     .environment(environment()
       .variables(mapOf("UPSTREAM_CLIENT_ID" to "idp"))
       .urlVariables(listOf("ISSUER"))
@@ -83,13 +86,14 @@ internal class Apps(
         "UPSTREAM_CLIENT_SECRET" to settings.eidClientSecret,
       )))
     .alerts(alerts(settings))
+    .virtualNetworkId(virtualNetworkId)
     .build()
 
   /// The API of the contact point, which delivers the disclosures to the portal over HTTP, or publishes them to Event
   /// Hubs with the Kafka outbox. Loading the validator allocates heavily, and an instance has more processors with more
   /// memory.
   val api: FunctionsAppArgs = functionsAppArgs(settings.images.api)
-    .database(database("ncpeh", "NcpehApi", databaseId, registryId, settings))
+    .database(database("ncpeh", "NcpehApi", databaseId, settings))
     .environment(environment()
       .variables(when (disclosures) {
         Disclosures.Http -> mapOf("CLIENT_ID" to API_CLIENT_ID)
@@ -115,12 +119,13 @@ internal class Apps(
       }))
     .scale(scale().instanceMemory(settings.apiInstanceMemory))
     .alerts(alerts(settings))
+    .virtualNetworkId(virtualNetworkId)
     .build()
 
   /// The application of the country of treatment, which signs doctors in at the identity provider, and asks the API
   /// for summaries as ncp-se
   val treatment: FunctionsAppArgs = functionsAppArgs(settings.images.treatment)
-    .database(database("ncpeh_treatment", "NcpehTreatment", databaseId, registryId, settings))
+    .database(database("ncpeh_treatment", "NcpehTreatment", databaseId, settings))
     .environment(environment()
       .variables(mapOf(
         "CLIENT_ID" to "treatment",
@@ -134,16 +139,17 @@ internal class Apps(
         "NCP_CLIENT_KEY" to settings.ncpClientKey,
       )))
     .alerts(alerts(settings))
+    .virtualNetworkId(virtualNetworkId)
     .build()
 
   /// The access log of the citizen portal, which the API delivers the disclosures to over HTTP, or to which the
   /// Functions host delivers them with the Kafka trigger of the function [DISCLOSURES_FUNCTION]
   val portal: FunctionsAppArgs = when (disclosures) {
     Disclosures.Http -> functionsAppArgs(settings.images.portal)
-      .database(database("ncpeh_portal", "NcpehPortal", databaseId, registryId, settings))
+      .database(database("ncpeh_portal", "NcpehPortal", databaseId, settings))
       .environment(environment().outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider)))
     is Disclosures.Kafka -> functionsAppArgs(settings.images.portal)
-      .database(database("ncpeh_portal", "NcpehPortal", databaseId, registryId, settings))
+      .database(database("ncpeh_portal", "NcpehPortal", databaseId, settings))
       .environment(environment()
         .variables(mapOf("KAFKA_TOPIC" to TOPIC, "DISCLOSURES_FUNCTION" to DISCLOSURES_FUNCTION))
         .outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider))
@@ -153,6 +159,7 @@ internal class Apps(
         .hostExtensions(KafkaTrigger.HOST_EXTENSIONS))
   }
     .alerts(alerts(settings))
+    .virtualNetworkId(virtualNetworkId)
     .build()
 
   companion object {
@@ -188,10 +195,9 @@ internal class Apps(
       schema: String,
       role: String,
       databaseId: Output<String>,
-      registryId: Output<String>,
       settings: Settings,
     ): FunctionsAppArgs.Database.Builder {
-      val database = database(schema, role, databaseId, registryId)
+      val database = database(schema, role, databaseId)
       settings.deployerIp?.let { database.deployerIp(it) }
       return database
     }
