@@ -564,8 +564,9 @@ The deployment has not run in Azure yet, from a machine or from `deploy.yml`. Wh
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
 - **The first summary is slower**: the validator parses the profiles a summary is validated against when it first
-  needs them, which takes around 3 s on the JVM for the first summary, about half of it HAPI FHIR parsing all of FHIR
-  R4's own definitions to find its types. This matters where the API is started on demand, as in Azure Functions.
+  needs them, which makes the first summary take around 3 s longer on the JVM, and 6 s in the native image on 4
+  cores, about half of it HAPI FHIR parsing all of FHIR R4's own definitions to find its types. The API itself starts
+  in about a second. This matters where the API is started on demand, as in Azure Functions.
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.

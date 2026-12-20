@@ -569,8 +569,9 @@ Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deplo
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
 - **Det første sammendraget er tregere**: validatoren parser profilene et sammendrag valideres mot første gang den
-  trenger dem, noe som tar rundt 3 s på JVM-en for det første sammendraget, omtrent halvparten av det til at HAPI FHIR
-  parser alle definisjonene i FHIR R4 selv for å finne typene. Dette betyr noe der API-et startes ved behov, som i
+  trenger dem, noe som gjør at det første sammendraget tar rundt 3 s lenger på JVM-en, og 6 s i native imaget på 4
+  kjerner, omtrent halvparten av det til at HAPI FHIR parser alle definisjonene i FHIR R4 selv for å finne typene.
+  Selve API-et starter på omtrent et sekund. Dette betyr noe der API-et startes ved behov, som i
   Azure Functions.
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
