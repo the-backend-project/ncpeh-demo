@@ -109,7 +109,10 @@ table doesn't map keeps its ICPC-2 coding only. The medications are coded in ATC
 Before it is disclosed, the summary is validated with the [HAPI FHIR](https://hapifhir.io) validator against the EU
 Patient Summary profiles, which are downloaded by the build from [packages.fhir.org](https://packages.fhir.org) with
 their checksums. Each resource declares its profile in `meta.profile`, as the slicing of the Bundle is open and would
-otherwise let a resource through unchecked. Loading the profiles takes a while, so it is done when the API starts.
+otherwise let a resource through unchecked. The packages hold thousands of profiles, value sets and code systems, of
+which a summary needs a few hundred, so the API only reads their indexes when it starts, in under a second, and parses
+each resource the first time the validator asks for it. The first summary therefore takes a few seconds longer than the
+next ones, which take a fraction of a second.
 
 ### Disclosures
 
@@ -472,7 +475,7 @@ and moves its apps into the virtual network.
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | The images of the processes, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
 | `identityProviderImage` | The one of `compose.yaml` | The image of the identity provider, for `linux/amd64`, by default the one the release of the backend project of `backend.version` published, pinned by digest |
-| `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. Loading the validator allocates heavily, and an instance with more memory has more processors. |
+| `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. The validator keeps the FHIR packages, a few hundred MB, in memory, and an instance with more memory has more processors. |
 | `databaseAutoPauseDelay` | Azure's, 60 | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Not for a free database, whose delay Azure fixes at 60 minutes: deploy-azure refuses the stack if it is set with `databaseUseFreeLimit`. |
 | `databaseUseFreeLimit` | `true` | Whether the database uses the [free Azure SQL Database offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer), of which a subscription has ten. Only a database being made can be made free, so changing it on a deployed stack may fail, or take a new database. See [Costs](#costs). |
 | `databaseMaxSize` | `0` | Maximum size of the database in GB, which its storage is billed by, or `0` for Azure's default, 32 GB, which is also the most a free database may have |
@@ -528,9 +531,9 @@ calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 The deployment has not run in Azure yet, from a machine or from `deploy.yml`. What may need attention when it does:
 
-- **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, which loads the
-  validator in 15 to 20 s (see [Gaps](#gaps)), and the identity provider, and may resume the database, which can take
-  a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
+- **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, whose first
+  summary waits a few seconds while the profiles are parsed (see [Gaps](#gaps)), and the identity provider, and may
+  resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
   compute.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
@@ -560,9 +563,9 @@ The deployment has not run in Azure yet, from a machine or from `deploy.yml`. Wh
 - **The national services are stubs**, with a handful of made-up patients, and the professionals' eID is a stub too.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
-- **Validation is slow to start**: the validator loads the profiles when the API starts, which takes around 10 s on
-  the JVM and longer, 15 to 20 s, in the native image, whose garbage collector copes less well with the gigabytes that
-  parsing the FHIR packages allocates. This matters where the API is started on demand, as in Azure Functions.
+- **The first summary is slower**: the validator parses the profiles a summary is validated against when it first
+  needs them, which takes around 3 s on the JVM for the first summary, about half of it HAPI FHIR parsing all of FHIR
+  R4's own definitions to find its types. This matters where the API is started on demand, as in Azure Functions.
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
