@@ -314,19 +314,20 @@ Read deploy-azure's README for what it deploys for each app, and how.
 
 ![The deployment to Azure](docs/images/deployment.svg)
 
-The diagram is a UML deployment diagram. Each app in Azure is a function app, and each app with a database has a
-second one, `-migrate`, which runs its migrate admin process when the deploying machine calls it. Each app, like the
-database's server and the virtual network, is in a resource group of its own. The function apps, the stubs' too, are
-integrated with the network's subnet `functions`, which all their outbound traffic goes through, and the database's
-server has a private endpoint in its subnet `private-endpoints`, which a private DNS zone of the network resolves the
-server's name to, as deploy-azure's [The virtual
-network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) describes. So the apps reach the
-database in the network, and no other Azure resource reaches it: its firewall lets only the deploying machine through,
-at the public endpoint, which provisioning needs, with Microsoft Entra authentication only. The rest stays public, as
-deploy-azure leaves it: the apps are reached at the public URLs of their function apps, also by each other, and their
-Key Vaults and storage accounts, and the Event Hubs namespace, at their public endpoints. With `disclosures` set to
-`kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to the
-portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, as
+The diagram is a UML deployment diagram, with each node named after its resource, though Azure adds a random suffix to
+the names of the Key Vaults. Each app in Azure is a function app, and each app with a database has a second one,
+`-migrate`, which runs its migrate admin process when the deploying machine calls it. Each app, with its Key Vault, like
+the database's server and the virtual network, is in a resource group of its own, which the legend names rather than
+drawing it. The function apps, the stubs' too, are integrated with the network's subnet `functions`, drawn inside it,
+which all their outbound traffic goes through, and the database's server has a private endpoint in its subnet
+`private-endpoints`, which a private DNS zone of the network resolves the server's name to, as deploy-azure's [The
+virtual network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) describes. So the apps reach
+the database in the network, and no other Azure resource reaches it: its firewall lets only the deploying machine
+through, at the public endpoint, which provisioning needs, with Microsoft Entra authentication only. The rest stays
+public, as deploy-azure leaves it: the apps are reached at the public URLs of their function apps, also by each other,
+and their Key Vaults and storage accounts, and the Event Hubs namespace, at their public endpoints. With `disclosures`
+set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to
+the portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, as
 deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and
 Azure Resource Manager, which the deploying machine creates them all through.
 

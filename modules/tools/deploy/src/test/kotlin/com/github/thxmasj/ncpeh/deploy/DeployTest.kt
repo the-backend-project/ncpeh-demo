@@ -43,23 +43,38 @@ class DeployTest {
       .containsPattern("""ncpeh_portal -+> ncpeh_events\b.*Kafka""")
   }
 
-  /// Every app, and the function app of the migrate admin process of each app with a database, sends its outbound
-  /// traffic through the subnet of function apps of the network, and reaches the database at its private endpoint
-  /// there, which the firewall of the server doesn't let other Azure services past
+  /// Every app, and the function app of the migrate admin process of each app with a database, is drawn in the subnet
+  /// of function apps of the network, through which it sends its outbound traffic, and reaches the database at its
+  /// private endpoint in the subnet of private endpoints, which the firewall of the server doesn't let other Azure
+  /// services past
   @Test
   fun virtualNetwork() {
     val plantUml = plantUml(settings)
     val apps = listOf("ncpeh_sources", "ncpeh_idp", "ncpeh_api", "ncpeh_treatment", "ncpeh_portal")
     val withDatabase = apps - "ncpeh_sources"
     val functions = (apps + withDatabase.map { "${it}_migrate" })
-    assertThat(Regex("""^(\w+) \.+> ncpeh_network_functions\b""", RegexOption.MULTILINE).findAll(plantUml)
-      .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(functions)
-    assertThat(plantUml).contains("<<private endpoint>> as ncpeh_db_endpoint")
+    assertThat(nested(plantUml, "ncpeh_network_functions")).containsExactlyInAnyOrderElementsOf(functions)
+    assertThat(nested(plantUml, "ncpeh_network_private_endpoints")).containsExactly("ncpeh_db_endpoint")
+    assertThat(nested(plantUml, "ncpeh_network")).doesNotContain("ncpeh_db", "ncpeh_api_vault")
     assertThat(Regex("""^(\w+) -+> ncpeh_db_endpoint : TDS""", RegexOption.MULTILINE).findAll(plantUml)
       .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(withDatabase + withDatabase.map { "${it}_migrate" })
     assertThat(Regex("""^(\w+) -+> ncpeh_db : TDS""", RegexOption.MULTILINE).findAll(plantUml)
       .map { it.groupValues[1] }.toList()).containsExactly("deployer")
     assertThat(plantUml).doesNotContain("Azure services")
+  }
+
+  /// The aliases of the nodes drawn inside the one of the alias, nested or not
+  private fun nested(plantUml: String, alias: String): List<String> {
+    val lines = plantUml.lines()
+    val start = lines.indexOfFirst { it.trimEnd().endsWith(" as $alias {") }
+    assertThat(start).describedAs("the block of %s", alias).isNotNegative()
+    var depth = 0
+    val inside = lines.drop(start).takeWhile { line ->
+      // Only a block opens or closes a line: the labels hold braces too, as in {scale=2}
+      depth += (if (line.trimEnd().endsWith("{")) 1 else 0) - (if (line.trim() == "}") 1 else 0)
+      depth > 0
+    }.drop(1)
+    return inside.mapNotNull { Regex("""\bas (\w+)""").find(it)?.groupValues?.get(1) }
   }
 
   private fun plantUml(settings: Map<String, String>): String =

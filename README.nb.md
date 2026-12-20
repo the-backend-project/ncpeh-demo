@@ -313,11 +313,13 @@ Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
 
 ![Utrullingen til Azure](docs/images/deployment.svg)
 
-Diagrammet er et UML-deploymentdiagram. Hver app i Azure er en function app, og hver app med database har en til,
-`-migrate`, som kjører migrate-adminprosessen dens når maskinen som ruller ut, kaller den. Hver app, som serveren til
-databasen og det virtuelle nettverket, ligger i en egen ressursgruppe. Function appene, også stubbenes, er integrert med
-subnettet `functions` i nettverket, som all utgående trafikk fra dem går gjennom, og serveren til databasen har et
-privat endepunkt i subnettet `private-endpoints`, som en privat DNS-sone i nettverket oversetter navnet til serveren
+Diagrammet er et UML-deploymentdiagram, der hver node har navnet til ressursen sin, selv om Azure legger et tilfeldig
+suffiks til navnene på Key Vaultene. Hver app i Azure er en function app, og hver app med database har en til,
+`-migrate`, som kjører migrate-adminprosessen dens når maskinen som ruller ut, kaller den. Hver app, med Key Vaulten
+sin, som serveren til databasen og det virtuelle nettverket, ligger i en egen ressursgruppe, som forklaringen nevner i
+stedet for å tegne den. Function appene, også stubbenes, er integrert med subnettet `functions` i nettverket, og tegnet
+inni det, og all utgående trafikk fra dem går gjennom det. Serveren til databasen har et privat endepunkt i subnettet
+`private-endpoints`, som en privat DNS-sone i nettverket oversetter navnet til serveren
 til, slik [The virtual network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) i deploy-azure
 beskriver. Slik når appene databasen i nettverket, og ingen andre Azure-ressurser når den: brannmuren slipper bare
 gjennom maskinen som ruller ut, på det offentlige endepunktet, som provisjoneringen trenger, bare med Microsoft
