@@ -410,6 +410,7 @@
 5c8072c04ac7926bcc3ea740185a396a9bd05a162564574c19078d4ad72f2706  ca/uhn/hapi/fhir/hapi-fhir-validation/9.0.1/hapi-fhir-validation-9.0.1.jar
 5d7a9515b05e3291194e04e641acf74a9a544c1caa1e2c24f59a1424c6ec8288  io/vavr/vavr-match/0.10.2/vavr-match-0.10.2.jar
 5f0c0e2cdbd6d788302fa84b28d0c538a06334ba0812fc64252050907222d30b  org/eclipse/jgit/org.eclipse.jgit/7.4.0.202509020913-r/org.eclipse.jgit-7.4.0.202509020913-r.pom
+5f2732343147cd8d216df3e51cffeaf3e02451a3b44cf086a8213eb584e903e7  com/github/thxmasj/backend/deploy/deploy-azure/0.8.2/deploy-azure-0.8.2.jar
 5f2ec152deea0011b17ad79588103632e24d6f6783dabfb238b0c091d7344c1b  ca/uhn/hapi/fhir/org.hl7.fhir.validation/6.10.3/org.hl7.fhir.validation-6.10.3.pom
 5f448a021d88c96f3840dfe619128d62e5cfb62712cd6e66dca8a7704945b06e  org/apache/commons/commons-compress/1.26.1/commons-compress-1.26.1.pom
 5f4b94dd3065a7764c37fa15de2ad6d81f40d59f8cb33f17d181c6384fb7a72e  org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom
@@ -885,6 +886,7 @@ cb2cbde3c9c7288f7398a250dcf3c90cf92714cff301f22b298e1091b5def33c  org/apache/mav
 cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb  com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar
 cc034ca1201c16b061fcfe738e254434ce9c8f514cf4fb6032cb64a7f1619764  org/jetbrains/kotlin/kotlin-scripting-jvm/2.5.0/kotlin-scripting-jvm-2.5.0.pom
 cc9eed84b90a96cbc33aefecc93facb9a49f960ad678909162c579356cfe12c9  org/apache/maven/maven-parent/48/maven-parent-48.pom
+cd03fd9b81cd887019df2c44a9c6a967998b9d2d28e2fa583730c489200a0a31  com/github/thxmasj/backend/deploy/deploy-azure/0.8.2/deploy-azure-0.8.2.pom
 cd14aaa869991f82021c585d570d31ff342bcba58bb44233b70193771b96487b  org/junit/junit-bom/5.7.2/junit-bom-5.7.2.pom
 cd313494c670b483ec256972af1698b330e598f807002354eb765479f604b09c  org/apache/commons/commons-parent/42/commons-parent-42.pom
 cd512c948e48498f520a5a041aec4345d5bb3f8759b2111fa09681144b0a9d18  org/ogce/xpp3/1.1.6/xpp3-1.1.6.pom

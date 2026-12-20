@@ -313,7 +313,8 @@ Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
 
 ![Utrullingen til Azure](docs/images/deployment.svg)
 
-Diagrammet er et UML-deploymentdiagram. Hver app i Azure er en function app, og hver app med database har en til,
+Diagrammet er et UML-deploymentdiagram, der hver node har navnet til ressursen sin, selv om Azure legger et tilfeldig
+suffiks til navnene på Key Vaultene. Hver app i Azure er en function app, og hver app med database har en til,
 `-migrate`, som kjører migrate-adminprosessen dens når maskinen som ruller ut, kaller den. Hver app, med Key Vaulten
 sin, som serveren til databasen og det virtuelle nettverket, ligger i en egen ressursgruppe, som forklaringen nevner i
 stedet for å tegne den. Function appene, også stubbenes, er integrert med subnettet `functions` i nettverket, og tegnet
