@@ -7,7 +7,6 @@ import ca.uhn.fhir.validation.ResultSeverityEnum
 import ca.uhn.fhir.validation.ValidationOptions
 import org.hl7.fhir.common.hapi.validation.support.CommonCodeSystemsTerminologyService
 import org.hl7.fhir.common.hapi.validation.support.InMemoryTerminologyServerValidationSupport
-import org.hl7.fhir.common.hapi.validation.support.NpmPackageValidationSupport
 import org.hl7.fhir.common.hapi.validation.support.SnapshotGeneratingValidationSupport
 import org.hl7.fhir.common.hapi.validation.support.ValidationSupportChain
 import org.hl7.fhir.common.hapi.validation.validator.FhirInstanceValidator
@@ -33,7 +32,7 @@ class SummaryValidator private constructor(private val validator: FhirValidator)
 
     /// The packages in fhir/packages on the class path, first the profiles the summaries follow, then those they are
     /// built on
-    private val packages = listOf(
+    internal val packages = listOf(
       "hl7.fhir.eu.eps-1.0.0-ballot",
       "hl7.fhir.uv.ips-2.0.0",
       "hl7.fhir.eu.base-2.0.0",
@@ -45,28 +44,21 @@ class SummaryValidator private constructor(private val validator: FhirValidator)
       "hl7.terminology.r4-7.1.0",
     )
 
-    /// Loads the packages, which takes seconds, so the validator is created once, when the process starts, rather
-    /// than when the first summary is validated
+    /// Creates the validator, which reads the packages' indexes and parses nothing yet: the first summary validated
+    /// waits while the profiles, value sets and code systems it needs are parsed, and their snapshots generated
     fun create(): SummaryValidator {
       val context = FhirContext.forR4Cached()
-      val npm = NpmPackageValidationSupport(context)
-      packages.forEach { npm.loadPackageFromClasspath("classpath:fhir/packages/$it.tgz") }
+      val profiles = PackageValidationSupport(context, packages.map { javaClass.getResourceAsStream("/fhir/packages/$it.tgz")!! })
       // FHIR R4 itself first, as HL7's terminology package, which the profiles depend on, has later versions of some of
       // its code systems, e.g. the statuses of a MedicationStatement, which lack codes of R4 the profiles allow
       val chain = ValidationSupportChain(
         DefaultProfileValidationSupport(context),
-        npm,
+        profiles,
         SnapshotGeneratingValidationSupport(context),
         CommonCodeSystemsTerminologyService(context),
         InMemoryTerminologyServerValidationSupport(context),
       )
-      val validator = context.newValidator().registerValidatorModule(FhirInstanceValidator(chain))
-      return SummaryValidator(validator).also { it.warmUp() }
+      return SummaryValidator(context.newValidator().registerValidatorModule(FhirInstanceValidator(chain)))
     }
-  }
-
-  /// Validates a summary once, so that the snapshots of the profiles are generated before the first request
-  private fun warmUp() {
-    errors("""{"resourceType": "Bundle", "type": "document"}""")
   }
 }

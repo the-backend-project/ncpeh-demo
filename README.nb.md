@@ -109,7 +109,9 @@ ICPC-2-kodingen. Legemidlene er kodet i ATC.
 Før det utleveres, valideres sammendraget med validatoren i [HAPI FHIR](https://hapifhir.io) mot profilene i EU Patient
 Summary, som bygget laster ned fra [packages.fhir.org](https://packages.fhir.org) med sjekksummene. Hver ressurs oppgir
 profilen sin i `meta.profile`, siden slicingen av Bundle er åpen og ellers ville sluppet en ressurs gjennom uten
-kontroll. Det tar en stund å laste profilene, så det gjøres når API-et starter.
+kontroll. Pakkene har tusenvis av profiler, verdisett og kodesystemer, og et sammendrag trenger noen hundre av dem, så
+API-et leser bare indeksene deres når det starter, på under et sekund, og parser hver ressurs første gang validatoren
+ber om den. Det første sammendraget tar derfor noen sekunder lenger enn de neste, som tar en brøkdel av et sekund.
 
 ### Utleveringer
 
@@ -476,7 +478,7 @@ det virtuelle nettverket.
 |---|---|---|
 | `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | Imagene til prosessene, for `linux/amd64`: lokale, som bygget, eller i et register, som de til en release, som utrullingen puller dem fra |
 | `identityProviderImage` | Det i `compose.yaml` | Imaget til identitetsleverandøren, for `linux/amd64`, som standard det releasen av backend-prosjektet i `backend.version` publiserte, låst med digest |
-| `apiInstanceMemory` | `4096` | Minne i MB for hver instans av API-et: 512, 2048 eller 4096. Å laste validatoren allokerer mye, og en instans med mer minne har flere prosessorer. |
+| `apiInstanceMemory` | `4096` | Minne i MB for hver instans av API-et: 512, 2048 eller 4096. Validatoren holder FHIR-pakkene, noen hundre MB, i minnet, og en instans med mer minne har flere prosessorer. |
 | `databaseAutoPauseDelay` | Azures, 60 | Minutter uten tilkoblinger før databasen pauser, minst 15, eller `-1` for aldri å pause. Ikke for en gratis database, der Azure låser forsinkelsen til 60 minutter: deploy-azure avviser stacken hvis den er satt sammen med `databaseUseFreeLimit`. |
 | `databaseUseFreeLimit` | `true` | Om databasen bruker [gratistilbudet for Azure SQL Database](https://learn.microsoft.com/azure/azure-sql/database/free-offer), som en subscription har ti av. Bare en database som opprettes, kan gjøres gratis, så å endre det på en stack som er rullet ut, kan feile, eller gi en ny database. Se [Kostnader](#kostnader). |
 | `databaseMaxSize` | `0` | Største størrelse på databasen i GB, som lagringen faktureres etter, eller `0` for Azures standard, 32 GB, som også er det meste en gratis database kan ha |
@@ -534,8 +536,8 @@ $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagr
 Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deploy.yml`. Dette kan trenge oppmerksomhet når den gjør det:
 
 - **Kaldstarter.** Et sammendrag som etterspørres etter en stund uten forespørsler, starter behandlingsappen, API-et,
-  som laster validatoren på 15 til 20 s (se [Begrensninger](#begrensninger)), og identitetsleverandøren, og kan vekke
-  databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
+  der det første sammendraget venter noen sekunder mens profilene parses (se [Begrensninger](#begrensninger)), og
+  identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
   pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
   databasen i gang, til prisen for beregningen.
 - **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
@@ -566,9 +568,11 @@ Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deplo
   en stubb.
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
-- **Valideringen starter sakte**: validatoren laster profilene når API-et starter, noe som tar rundt 10 s på JVM-en og
-  lenger, 15 til 20 s, i native imaget, der garbage collectoren takler gigabytene det allokeres for å parse FHIR-pakkene
-  dårligere. Dette betyr noe der API-et startes ved behov, som i Azure Functions.
+- **Det første sammendraget er tregere**: validatoren parser profilene et sammendrag valideres mot første gang den
+  trenger dem, noe som gjør at det første sammendraget tar rundt 3 s lenger på JVM-en, og 6 s i native imaget på 4
+  kjerner, omtrent halvparten av det til at HAPI FHIR parser alle definisjonene i FHIR R4 selv for å finne typene.
+  Selve API-et starter på omtrent et sekund. Dette betyr noe der API-et startes ved behov, som i
+  Azure Functions.
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
 - **Ikke prøvd i Azure ennå**: utrullingen til Azure Functions, med HTTP, eller Event Hubs, i stedet for Kafka, er

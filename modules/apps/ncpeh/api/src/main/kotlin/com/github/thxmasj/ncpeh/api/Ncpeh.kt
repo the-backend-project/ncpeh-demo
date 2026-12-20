@@ -84,7 +84,8 @@ object Ncpeh {
   }
 
   internal fun start(config: Config): Running {
-    // Loads the profiles before serving, as the first summary would otherwise wait for it
+    // Reads the indexes of the FHIR packages: the first summary waits while the profiles it is validated against are
+    // parsed
     val validator = SummaryValidator.create()
     val producer = config.kafka.takeIf { it.isNotEmpty() }?.let(::KafkaOutboxProducer)
     val publication = if (producer != null) PatientSummaries.Publication.Kafka(producer, config.topic) else portal(config)
