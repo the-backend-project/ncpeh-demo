@@ -23,7 +23,12 @@ pasient hvem som har sett deres.
 > Norges kontaktpunkt, eller koblet til MyHealth@EU: de nasjonale tjenestene og eID-en er stubber med oppdiktede
 > pasienter (se [Begrensninger](#begrensninger)).
 
-**Prøv den** som lege i Sverige, på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
+## Prøv den
+
+> [!WARNING]
+> I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
+
+Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
 <http://localhost:8083> i [Compose](#kjøring):
 
 1. **Sign in**, og velg en av de oppdiktede legene i den svenske eID-stubben. Det er ikke noe passord.
@@ -33,9 +38,7 @@ pasient hvem som har sett deres.
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, og logg inn i eID-stubben
    som Ingrid Haugen. Loggen hennes viser hvem som så, fra hvor og hvorfor.
 
-I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
-
-Dette viser demoen:
+## Hva demoen viser
 
 - **Hvert oppslag etterlater et revisjonsspor.** Kontaktpunktet husker hvem som spurte etter hvilken pasients
   sammendrag, fra hvilket land og med hvilket formål, hvilke nasjonale tjenester som svarte, og hva som ble utlevert,

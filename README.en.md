@@ -22,7 +22,12 @@ seen theirs.
 > Norway's contact point, or connected to MyHealth@EU: the national services and the eID are stubs with made-up patients
 > (see [Gaps](#gaps)).
 
-**Try it** as a doctor in Sweden, at <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, or at
+## Try it
+
+> [!WARNING]
+> In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute.
+
+You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, or at
 <http://localhost:8083> in [Compose](#running):
 
 1. **Sign in**, and choose one of the fictional doctors of the Swedish eID stub. There is no password.
@@ -32,9 +37,7 @@ seen theirs.
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, or <http://localhost:8084/log>, and sign in at the eID stub
    as Ingrid Haugen. Her log shows who looked, from where and why.
 
-In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute.
-
-What the demo shows:
+## What the demo shows
 
 - **Every lookup leaves an audit trail.** The contact point remembers who asked for which patient's summary, from which
   country and for what purpose, which national services answered, and what was disclosed, or why not. Personal data is
