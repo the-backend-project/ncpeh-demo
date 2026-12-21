@@ -27,7 +27,7 @@ pasient hvem som har sett deres.
 
 > ⚠️ **Advarsel**
 >
-> I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
+> Systemet går i dvale etter en periode med inaktivitet, og en forespørsel vil da kunne ta opp til et minutt.
 
 Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
 <http://localhost:8083> i [Compose](#kjøring):

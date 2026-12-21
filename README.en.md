@@ -25,7 +25,7 @@ seen theirs.
 ## Try it
 
 > [!WARNING]
-> In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute.
+> The system goes to sleep after a period of inactivity, and a request may then take up to a minute.
 
 You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, or at
 <http://localhost:8083> in [Compose](#running):
