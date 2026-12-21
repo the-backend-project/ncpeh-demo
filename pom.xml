@@ -9,7 +9,7 @@
   <parent>
     <groupId>com.github.thxmasj.backend</groupId>
     <artifactId>backend-parent</artifactId>
-    <version>0.6.2</version>
+    <version>0.6.3</version>
     <relativePath/>
   </parent>
 
@@ -23,7 +23,7 @@
   </modules>
 
   <properties>
-    <backend.version>0.6.2</backend.version>
+    <backend.version>0.6.3</backend.version>
     <transport-kafka.version>0.3.1</transport-kafka.version>
     <deploy-azure.version>0.8.2</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
