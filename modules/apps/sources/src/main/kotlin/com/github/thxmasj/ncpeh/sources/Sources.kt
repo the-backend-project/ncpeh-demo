@@ -11,7 +11,7 @@ import java.time.Duration
 import java.util.concurrent.Executors
 
 /// Stubs of the national services the contact point collects a Patient Summary from, and of the eID the doctors of the
-/// country of treatment sign in with. They stand in for systems the contact point doesn't own, and serve the synthetic
+/// country of treatment and the citizens of Norway sign in with. They stand in for systems the contact point doesn't own, and serve the synthetic
 /// [Patients]:
 ///
 /// | Path                                        | Stands in for                                              |
@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 /// | `GET /register/Patient`                     | The population register, which identifies the patient      |
 /// | `GET /record/critical-information`          | The core health record: allergies, alerts and problems     |
 /// | `GET /medications/MedicationStatement`      | The medication list                                        |
-/// | `/eid/...`                                  | The eID of the country of treatment, see [Eid]             |
+/// | `/eid/...`                                  | The eIDs of the doctors and of the citizens, see [Eid]     |
 ///
 /// The national services take `identifier=urn:oid:2.16.578.1.12.4.1.4.1|<national identity number>`, and answer with a
 /// FHIR R4 `searchset` bundle.

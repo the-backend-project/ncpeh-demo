@@ -51,6 +51,11 @@
       <artifactId>http-inbox</artifactId>
     </dependency>
     <dependency>
+      <!-- Redeems the codes of the patients signing in at the identity provider -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>http-outbox</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.github.thxmasj.backend</groupId>
       <artifactId>database-mssql</artifactId>
     </dependency>

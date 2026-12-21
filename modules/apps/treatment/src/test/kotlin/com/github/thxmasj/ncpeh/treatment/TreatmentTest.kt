@@ -56,6 +56,8 @@ class TreatmentTest {
   /// The requests the contact point received, by their identifier
   private val lookups = CopyOnWriteArrayList<Pair<String, Map<String, String?>>>()
   private val assertionsVerified = CopyOnWriteArrayList<String>()
+  /// The subject of the ID tokens the identity provider issues
+  @Volatile private var subject = "doctor-1"
 
   @BeforeAll
   fun setUp() {
@@ -186,6 +188,22 @@ class TreatmentTest {
   }
 
   @Test
+  fun `a citizen, whose subject is a national identity number, is refused`() {
+    val browser = Browser()
+    subject = KNOWN
+    val callback = try {
+      val signIn = browser.get("/signin")
+      val authorize = browser.get(signIn.headers().firstValue("Location").orElseThrow())
+      browser.get(authorize.headers().firstValue("Location").orElseThrow())
+    } finally {
+      subject = "doctor-1"
+    }
+    assertThat(callback.statusCode()).isEqualTo(403)
+    assertThat(callback.body()).contains("Only doctors can sign in here")
+    assertThat(browser.cookies).doesNotContainKey(Sessions.SESSION_COOKIE)
+  }
+
+  @Test
   fun `the health check answers`() {
     val response = Browser().get("/health")
     assertThat(response.statusCode()).isEqualTo(200)
@@ -254,7 +272,7 @@ class TreatmentTest {
             val idToken = SignedJWT(
               JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.keyID).build(),
               JWTClaimsSet.Builder()
-                .issuer(issuer).audience("treatment").subject("doctor-1").claim("name", "Astrid Lindqvist").claim("nonce", nonce)
+                .issuer(issuer).audience("treatment").subject(subject).claim("name", "Astrid Lindqvist").claim("nonce", nonce)
                 .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plusSeconds(300)))
                 .build(),
             ).apply { sign(RSASSASigner(signingKey)) }.serialize()

@@ -12,6 +12,7 @@ class DeployTest {
     "eidClientSecret" to "eid-secret",
     "treatmentClientSecret" to "treatment-secret",
     "treatmentClientSecretHash" to "\$2a\$10\$treatment",
+    "citizenPortalClientSecret" to "portal-secret",
     "citizenPortalClientSecretHash" to "\$2a\$10\$portal",
     "ncpClientKey" to "ncp-key",
     "ncpJwks" to """{"keys":[]}""",
@@ -27,7 +28,7 @@ class DeployTest {
     val plantUml = plantUml(settings)
     val declared = Regex("""\bas (\w+)""").findAll(plantUml).map { it.groupValues[1] }.toSet()
     val reached = Regex("""^(\w+) -+> (\w+)""", RegexOption.MULTILINE).findAll(plantUml)
-      .filter { it.groupValues[1] in setOf("browser", "ncp", "citizen", "deployer") }
+      .filter { it.groupValues[1] in setOf("browser", "ncp", "citizen", "patient", "deployer") }
       .map { it.groupValues[2] }.toSet()
     assertThat(reached).containsExactlyInAnyOrder("ncpeh_treatment", "ncpeh_api", "ncpeh_idp", "ncpeh_portal", "ncpeh_db")
     assertThat(declared).containsAll(reached)

@@ -54,7 +54,8 @@ import reactor.core.publisher.Mono
 ///          --User signed out--> SignedOut
 /// ```
 ///
-/// A doctor signs in by the authorization code flow of OpenID Connect with PKCE. The secret of a sign-in, of which the
+/// A doctor signs in by the authorization code flow of OpenID Connect with PKCE. Someone whose subject is a Norwegian
+/// national identity number is a citizen, signed in by the eID for the citizen portal, and is refused. The secret of a sign-in, of which the
 /// PKCE verifier and the nonce are derived, is kept in a cookie of the browser only sent to the callback, and only its
 /// hash and nonce in the event log. The code the doctor returns with is redeemed by an at-most-once outbox request, as
 /// a code can be redeemed only once, whose response the session verifies the ID token of. A doctor signed in has a
@@ -302,6 +303,10 @@ internal class Sessions(
           }
           .`when` { it.t1().isEmpty }.then(signInFailed) { _ ->
             Failure("server_error", "The sign-in with the identity provider failed. Please try again.", 502)
+          }
+          // The eID stub signs in the citizens of Norway too, for the citizen portal, by their national identity numbers
+          .`when` { isCitizen(it.t1().get()) }.then(signInFailed) { _ ->
+            Failure("access_denied", "Only doctors can sign in here. Please sign in as one of the doctors of the eID.", 403)
           }
           .otherwise(
             onEvent(UserSignedIn).to(States.SignedIn)
@@ -555,6 +560,9 @@ internal class Sessions(
       DataType.string(),
     )
     private val Tokens: IdEntityType = IdEntityType.of("Session tokens", UUID.fromString("d94114bf-fb75-4fe5-8210-f8a05a1c10a4"), TokenClaimed)
+
+    /// Whether the user is a citizen of Norway, whose subject is their national identity number, not a doctor
+    private fun isCitizen(claims: JWTClaimsSet) = claims.subject != null && identifierPattern.matches(claims.subject)
 
     private fun user(claims: JWTClaimsSet) =
       User(claims.issuer, claims.subject, claims.getClaim("name") as? String)

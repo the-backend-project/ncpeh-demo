@@ -35,6 +35,7 @@ class AppsTest {
     eidClientSecret = Output.of("eid-secret"),
     treatmentClientSecret = Output.of("treatment-secret"),
     treatmentClientSecretHash = "\$2a\$10\$treatment",
+    citizenPortalClientSecret = Output.of("portal-secret"),
     citizenPortalClientSecretHash = "\$2a\$10\$portal",
     ncpClientKey = Output.of("ncp-key"),
     ncpJwks = """{"keys":[]}""",
@@ -155,6 +156,8 @@ class AppsTest {
     assertThat(treatment["grant_types"].asJsonArray.single().asString).isEqualTo("authorization_code")
     val portal = clients.map { it.asJsonObject }.single { it["client_id"].asString == "citizen-portal" }
     assertThat(portal["scope"].asString).isEqualTo("access-log")
+    assertThat(portal["grant_types"].asJsonArray.map { it.asString }).containsExactly("client_credentials", "authorization_code")
+    assertThat(portal["redirect_uris"].asJsonArray.single().asString).isEqualTo("${url("ncpeh-portal")}/callback")
   }
 
   @Test
@@ -235,7 +238,12 @@ class AppsTest {
       "CLIENT_ID" to "ncpeh-api",
       "CLIENT_KEY" to "api-key",
     ))
-    assertThat(httpEnvironments["portal:amd64"]).isEqualTo(mapOf("TOKEN_ISSUER" to url("ncpeh-idp")))
+    assertThat(httpEnvironments["portal:amd64"]).isEqualTo(mapOf(
+      "TOKEN_ISSUER" to url("ncpeh-idp"),
+      "CLIENT_ID" to "citizen-portal",
+      "CLIENT_SECRET" to "portal-secret",
+    ))
+    assertThat(httpArgs.getValue("portal:amd64").environment().urlVariables()).containsExactly("URL")
     assertThat(httpArgs.getValue("portal:amd64").functions().definitions()).isEmpty()
     assertThat(httpArgs.getValue("api:amd64").database()!!.schema()).isEqualTo("ncpeh")
   }

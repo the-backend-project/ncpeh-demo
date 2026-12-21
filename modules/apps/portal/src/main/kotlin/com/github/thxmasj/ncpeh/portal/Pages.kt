@@ -6,57 +6,61 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
-/// The page of the access log, as an HTML document with inline CSS and no JavaScript, where a patient is looked up by
-/// their identity number. It is a demo view, which says so: the citizen portal it stands in for would sign the patient
-/// in, and show them their own log only.
+/// The pages of the portal, as HTML documents with inline CSS and no JavaScript: the start page, where a patient signs
+/// in, the access log of the patient signed in, and the messages of a sign-in which failed.
 internal object Pages {
 
   private const val style = """
     body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 60rem; padding: 0 1rem; color: #1b1f24; }
     header { border-bottom: 1px solid #ccd; margin-bottom: 1.5rem; padding-bottom: 0.5rem; }
     h1 { font-size: 1.4rem; } h2 { font-size: 1.15rem; margin-top: 1.5rem; }
-    label { display: block; margin: 0.5rem 0; }
-    input[type=text] { font-size: 1rem; padding: 0.3rem; width: 14rem; }
-    button { font-size: 1rem; padding: 0.35rem 0.9rem; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    header form { margin: 0; }
+    button, a.button { font-size: 1rem; padding: 0.35rem 0.9rem; }
+    a.button { background: #1b4f8a; color: #fff; border-radius: 4px; display: inline-block; text-decoration: none; }
     table { border-collapse: collapse; margin: 0.5rem 0; width: 100%; }
     td, th { border: 1px solid #ccd; padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
     ul { margin: 0; padding-left: 1.1rem; }
-    .demo { background: #fdecea; padding: 0.75rem 1rem; border-radius: 4px; }
     .empty { color: #667; font-style: italic; }
     .message { background: #fff4e5; padding: 0.75rem 1rem; border-radius: 4px; }
   """
 
   private val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC)
 
-  /// The form only, with an error about the identifier entered, if it was invalid
-  fun form(error: String? = null, identifier: String? = null): String = document(
+  /// The start page, where a patient who isn't signed in signs in
+  fun start(): String = document(
     "Access log",
+    null,
     """
-    ${lookupForm(identifier)}
-    ${error?.let { "<p class=\"message\">${escape(it)}</p>" } ?: ""}
-    """,
-  )
-
-  /// The form, and the disclosures of the log below it, newest first, or a message saying there are none
-  fun log(report: Report): String = document(
-    "Access log of ${report.patient}",
-    """
-    ${lookupForm(report.patient)}
-    <h2>Who has seen the Patient Summary of ${escape(report.patient)}</h2>
-    ${if (report.disclosures.isEmpty()) "<p class=\"empty\">No one has seen the Patient Summary of this patient.</p>" else table(newestFirst(report.disclosures))}
-    """,
-  )
-
-  private fun lookupForm(identifier: String?): String = """
     <h1>Access log</h1>
-    <p class="demo"><b>Demo view.</b> Anyone can look up the access log of any patient here, by their identity number. A
-    real citizen portal signs the patient in, and shows them only their own log.</p>
-    <form method="get" action="/log">
-      <label>Norwegian national identity number or D number (11 digits)
-        <br><input type="text" name="identifier" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" required value="${escape(identifier ?: "")}" autocomplete="off"></label>
-      <button type="submit">Show the log</button>
-    </form>
-  """
+    <p>See who has seen your Patient Summary abroad: when, from which country, which health professional, and for what
+    purpose. Sign in with your eID to see your access log.</p>
+    <p><a class="button" href="/signin">Sign in</a></p>
+    """,
+  )
+
+  /// The access log of the patient signed in, with the disclosures newest first, or a message saying there are none
+  fun log(report: Report, name: String): String = document(
+    "Access log",
+    name,
+    """
+    <h1>Access log</h1>
+    <p>National identity number ${escape(report.patient)}</p>
+    <h2>Who has seen your Patient Summary</h2>
+    ${if (report.disclosures.isEmpty()) "<p class=\"empty\">No one has seen your Patient Summary.</p>" else table(newestFirst(report.disclosures))}
+    """,
+  )
+
+  /// A message, e.g. of a sign-in which failed, with a link to sign in again
+  fun message(title: String, text: String): String = document(
+    title,
+    null,
+    """
+    <h1>${escape(title)}</h1>
+    <p class="message">${escape(text)}</p>
+    <p><a href="/log">Back to the start page</a></p>
+    """,
+  )
 
   private fun table(disclosures: List<Disclosure>): String = """
     <table>
@@ -103,13 +107,14 @@ internal object Pages {
     else -> code
   }
 
-  private fun document(title: String, body: String): String = """
+  /// A page, with the name of the patient signed in and a button to sign out in the header, if a patient is
+  private fun document(title: String, signedIn: String?, body: String): String = """
     <!DOCTYPE html>
     <html lang="en">
     <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escape(title)}</title><style>$style</style></head>
     <body>
-    <header>Citizen portal, Norway</header>
+    <header><span>Citizen portal, Norway</span>${signedIn?.let { "<form method=\"post\" action=\"/signout\"><span>${escape(it)}</span> <button type=\"submit\">Sign out</button></form>" } ?: ""}</header>
     $body
     </body>
     </html>

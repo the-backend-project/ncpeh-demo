@@ -29,7 +29,8 @@ It is written in Kotlin on the libraries of The Backend Project, with the
   timeout. A service that fails or is slow doesn't fail the summary: its sections say that the information is
   unavailable.
 - **The patient sees who looked.** Every disclosure is published to Kafka by the Kafka outbox, and a citizen portal
-  consumes them with the Kafka inbox into an access log of each patient, which it shows in a page. On Azure, the API
+  consumes them with the Kafka inbox into an access log of each patient, which it shows the patient, signed in with
+  the eID, in a page. On Azure, the API
   delivers them to the portal over HTTP instead, with the HTTP outbox, which spares the deployment a Kafka broker (see
   [Disclosures](#disclosures)).
 
@@ -49,8 +50,9 @@ modules/apps/
     api/        ncpeh-api: the FHIR API of the contact point, and the migration of its schema
     database/   the SQL that sets up the local database, which compose.yaml runs
   sources/      ncpeh-sources: stubs of the national services, the population register, the core health record and
-                the medication list, and of the national eID which professionals sign in with
-  portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures of the API
+                the medication list, and of the eID which professionals and patients sign in with
+  portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures of the API, which patients
+                sign in to
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
 modules/tools/
   diagrams/     ncpeh-diagrams: draws the diagrams of the entity types below into docs/images, run by
@@ -130,12 +132,15 @@ to the portal, which takes them into the same Kafka inbox with `KafkaTriggerFilt
 to Azure](#deploying-to-azure)). A patient whose summary has never been disclosed has no log, and the lookup is answered
 with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't exist.
 
-The portal also shows the log in a page, at `/log`, plain server-rendered HTML with no script. For each disclosure,
-newest first, it shows when it was disclosed, the country of treatment and the contact point that asked, the
+The portal also shows the patient their own log in a page, at `/log`, plain server-rendered HTML with no script. The
+patient signs in with OpenID Connect at the identity provider, as the client `citizen-portal`, which signs them in with
+the eID stub, as the treatment app signs in doctors: the authorization code flow with PKCE, and a session cookie, in a
+`Citizen session` of the portal's own. The subject of the ID token is the patient's national identity number, which the
+identity provider passes on from the eID, and the page shows the log of that number, and of no other patient. Someone
+whose subject isn't one, such as a doctor, is refused, as the treatment app refuses a citizen. For each disclosure,
+newest first, the page shows when it was disclosed, the country of treatment and the contact point that asked, the
 professional with their role and organisation, the purpose, and the sections disclosed, and whether the summary was
-partial. A patient without disclosures gets a message saying so. The page is a demo view: anyone can look up the log of
-any patient there by their identity number, without signing in, which a real citizen portal wouldn't offer. That would
-sign the patient in and show them their own log only.
+partial. A patient without disclosures gets a message saying so.
 
 Without Kafka, as on Azure by default, the API delivers each disclosure to the portal with `PUT /disclosures/{request}`,
 a request of the HTTP outbox sent at least once: again, with a backoff, until the portal answers with 2xx, for a day at
@@ -183,8 +188,12 @@ DPoP to that key, with its country in the claim `country`. The API verifies the 
 keys and the DPoP proof of each request, so a token that leaks can't be used without the key. The country the policy
 checks is the one in the token, not one the request says.
 
-The treatment app signs professionals in with OpenID Connect at the identity provider, which signs them in with a stub
-of the national eID of their country, in `sources`.
+The treatment app signs professionals in with OpenID Connect at the identity provider, and the citizen portal signs
+patients in the same way. The identity provider signs both in with a stub of an eID, in `sources`, which lists the
+doctors of the country of treatment and the citizens of Norway, the patients of the stubs. One stub stands in for the
+eIDs of both countries, as the identity provider has one upstream provider. The subject of a citizen is their national
+identity number, which the identity provider passes on as the subject of its own ID token; the portal shows the log of
+that number only, and refuses a subject that isn't one, and the treatment app refuses a subject that is one.
 
 ## MyHealth@EU today
 
@@ -246,14 +255,15 @@ docker compose up --build
 |---|---|
 | 8080 | The identity provider |
 | 8081 | The API of the contact point |
-| 8082 | The stubs of the national services, and of the eID of the country of treatment |
+| 8082 | The stubs of the national services, and of the eID of the doctors and the citizens |
 | 8083 | The treatment app |
 | 8084 | The access log of the citizen portal, and its page at <http://localhost:8084/log> |
 
 Sign in as a doctor at <http://localhost:8083>, with the eID stub, and look up a summary. Or ask for one as the contact
 point of Sweden, the client `ncp-se`, with `bin/NcpClient.java`, which gets a DPoP-bound token with a client assertion
-and asks the API. Then see the patient's side at <http://localhost:8084/log>: enter the identity number, and the page of
-the access log shows who saw the summary, from where and why. `bin/check-compose.sh`, which CI runs, does all of it.
+and asks the API. Then see the patient's side at <http://localhost:8084/log>: sign in with the eID stub as the patient,
+such as Ingrid Haugen, and the page of her access log shows who saw her summary, from where and why.
+`bin/check-compose.sh`, which CI runs, does all of it.
 The patients of the stubs:
 
 | Identity number | Patient |
@@ -353,15 +363,18 @@ What goes over the HTTPS paths:
   summaries with it.
 - The treatment app signs doctors in at the identity provider, which signs them in with the eID stub. It gets a token
   as the client `ncp-se`, with DPoP, and asks the API for summaries with it.
+- The patient's browser signs in to the portal's page of the access log, through the identity provider and the eID
+  stub, which the diagram leaves out, as it does the doctor's browser going there.
 - The API asks the national services' stubs, fetches the identity provider's keys, and gets a token as `ncpeh-api`, to
   deliver the disclosures to the portal.
-- The portal fetches the identity provider's keys. Citizens don't sign in to it: the portal of their country, which it
-  stands in for, would look up their access log with a token of the client `citizen-portal`. Its page of the access
-  log is a demo view, which anyone can open, without signing in.
+- The portal signs patients in at the identity provider, as the client `citizen-portal`, redeeming their codes, and
+  fetches its keys. A citizen portal of another system would look up an access log with a token of the same client,
+  with the client credentials grant.
 - The deploying machine registers `ncp-se` and `ncpeh-api` at the identity provider, with `compose/register-clients.sh`.
 
-The path from the identity provider to the treatment app is drawn because it is given the treatment app's URL, but it
-only redirects the browser there, as the redirect URI of the client `treatment`: it doesn't connect.
+The paths from the identity provider to the treatment app and the portal are drawn because it is given their URLs, but
+it only redirects the browser there, as the redirect URIs of the clients `treatment` and `citizen-portal`: it doesn't
+connect.
 
 The diagram is drawn from the Pulumi program itself, with deploy-azure's
 [`DeploymentDiagram`](https://github.com/the-backend-project/deploy-azure#the-deployment-diagram), so it can't drift
@@ -377,13 +390,13 @@ architecture diagrams and documentation. Draw it again after changing the deploy
 | App | Schema of the database | Is given the URL of | Disclosures |
 |---|---|---|---|
 | The stubs | None | Its own, as the issuer of the eID stub | |
-| The identity provider | `identity_provider` | The eID stub, which it signs doctors in with, and the treatment app, whose client it imports with its redirect URI | |
+| The identity provider | `identity_provider` | The eID stub, which it signs doctors and patients in with, and the treatment app and the citizen portal, whose clients it imports with their redirect URIs | |
 | The API | `ncpeh` | The identity provider, the national services, and the citizen portal | Delivers them to the portal over HTTP as `ncpeh-api`, or publishes them to Event Hubs with the Kafka outbox |
 | The treatment app | `ncpeh_treatment` | The identity provider, and the API | |
-| The citizen portal | `ncpeh_portal` | The identity provider | Takes them from the API, or from its Functions host, which consumes them from Event Hubs with a Kafka trigger |
+| The citizen portal | `ncpeh_portal` | The identity provider, and its own, whose `/callback` is its redirect URI | Takes them from the API, or from its Functions host, which consumes them from Event Hubs with a Kafka trigger |
 
-The URLs of the apps are made before the apps, so that the identity provider and the treatment app can each be given the
-other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document of
+The URLs of the apps are made before the apps, so that the identity provider and the treatment app, and the portal, can
+each be given the other's. An app which fetches from another when it starts, as the identity provider fetches the discovery document of
 the eID stub, and the others the keys of the identity provider, is deployed after it. Once the identity provider is
 deployed, `compose/register-clients.sh` registers `ncp-se` with it from the deploying machine, as in Compose, and
 `ncpeh-api`, the API's client, which the API is deployed after. Each app with a database has a role of its own, which
@@ -401,7 +414,8 @@ of the agents repository. That workflow logs in to Azure with OpenID Connect, se
 configuration, pinned by digest, and runs `pulumi up`. It also builds the Pulumi program from the branch the workflow
 is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
 check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
-citizen portal's access log, and in its page, as `bin/check-compose.sh` does in Compose. It retries each step for up to 10 minutes,
+citizen portal's access log, and in its page, signed in with the eID stub as Ingrid Haugen, as `bin/check-compose.sh`
+does in Compose. It retries each step for up to 10 minutes,
 because the apps scale to zero and the database pauses (see [Not tried yet](#not-tried-yet)). The run's summary lists
 the release, and the stack's outputs, the URLs of the apps.
 
@@ -587,7 +601,9 @@ attention:
 ## Gaps
 
 - **Not MyHealth@EU.** See [MyHealth@EU today](#myhealtheu-today).
-- **The national services are stubs**, with a handful of made-up patients, and the professionals' eID is a stub too.
+- **The national services are stubs**, with a handful of made-up patients, and the eID is a stub too: one, for the
+  professionals of the country of treatment and the citizens of Norway alike, as the identity provider has one upstream
+  provider, where each country would have an eID of its own.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
 - **The first summary is slower**: the validator parses the profiles a summary is validated against when it first

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks that the demo run by `docker compose up` answers: a summary asked for as the contact point of Sweden, with a
 # DPoP-bound access token of ncp-se, the disclosure of it in the access log of the citizen portal, the application of
-# the country of treatment, signed in to as a doctor with the eID stub, and the page of the access log, which shows the
-# doctor's lookup. Run from the repository root once the services are started, after `mvn package`, as
+# the country of treatment, signed in to as a doctor with the eID stub, and the page of the access log, signed in to as
+# the patient, which shows the doctor's lookup. Run from the repository root once the services are started, after `mvn package`, as
 # bin/NcpClient.java runs with the libraries of the API. Needs curl, jq and Java. CI runs it.
 set -e
 cd "$(dirname "$0")/.."
@@ -48,27 +48,35 @@ done
 [ "${disclosures:-0}" -gt 0 ] || { echo "The access log has no disclosure" >&2; exit 1; }
 echo "  $disclosures disclosures"
 
-echo "Signing in to the application of the country of treatment as the first doctor of the eID stub"
-# As a browser would, following each redirect by hand: the application, the identity provider, the page of the eID
-# stub where the doctor is chosen, and back through the identity provider to the application
+# Signs in to the app at $1 as $2, as a browser would, following each redirect by hand: the app, the identity provider,
+# the page of the eID stub where the person is chosen by name, and back through the identity provider to the app
 cookies=$(mktemp)
 get() { curl -s -b "$cookies" -c "$cookies" "$@"; }
 redirect() { get -o /dev/null -w '%{redirect_url}' "$1"; }
-page=$(get "$(redirect "$(redirect localhost:8083/signin)")")
-choose=$(echo "$page" | grep -o 'href="[^"]*doctor=0"' | sed 's/^href="//; s/"$//; s/&amp;/\&/g')
-redirect "$(redirect "$(redirect "http://localhost:8082/eid/$choose")")" > /dev/null
+sign_in() {
+  page=$(get "$(redirect "$(redirect "$1/signin")")")
+  choose=$(echo "$page" | grep -o "href=\"[^\"]*\">$2<" | sed 's/^href="//; s/">.*$//; s/&amp;/\&/g')
+  [ -n "$choose" ] || { echo "The eID stub doesn't offer $2" >&2; exit 1; }
+  redirect "$(redirect "$(redirect "http://localhost:8082/eid/$choose")")" > /dev/null
+}
+
+echo "Signing in to the application of the country of treatment as Dr. Astrid Lindqvist"
+sign_in http://localhost:8083 'Dr. Astrid Lindqvist'
 get localhost:8083/ | grep -q 'Astrid Lindqvist' || { echo "The doctor isn't signed in" >&2; exit 1; }
 echo "Looking the summary of $patient up in the application"
 get "localhost:8083/summary?identifier=$patient" | grep -q 'Problem List' \
   || { echo "The application doesn't show the summary" >&2; exit 1; }
-rm -f "$cookies"
 
-echo "Looking for the doctor's lookup in the page of the access log of $patient"
+echo "Signing in to the page of the access log of the citizen portal as Ingrid Haugen, $patient"
+sign_in http://localhost:8084 'Ingrid Haugen'
+get localhost:8084/log | grep -q "National identity number $patient" || { echo "The patient isn't signed in" >&2; exit 1; }
+echo "Looking for the doctor's lookup in her access log"
 for _ in $(seq 1 60); do
-  curl -s "localhost:8084/log?identifier=$patient" | grep -q 'Dr. Astrid Lindqvist' && break
+  get localhost:8084/log | grep -q 'Dr. Astrid Lindqvist' && break
   sleep 1
 done
-curl -s "localhost:8084/log?identifier=$patient" | grep -q 'Dr. Astrid Lindqvist' \
+get localhost:8084/log | grep -q 'Dr. Astrid Lindqvist' \
   || { echo "The page of the access log doesn't show the doctor's lookup" >&2; exit 1; }
+rm -f "$cookies"
 
 echo "OK"
