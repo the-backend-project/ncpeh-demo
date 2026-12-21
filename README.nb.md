@@ -574,10 +574,9 @@ trenge oppmerksomhet:
   stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
   prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
   portalen er testet med kall skrevet slik verten skriver dem, også i native imaget.
-- **Migreringene til API-et, behandlingsappen og portalen** gir opp etter 30 s, noe en database som våkner kan bruke
-  lenger enn, mens identitetsleverandørens venter på den i opptil 180 s (se
-  [#51](https://github.com/the-backend-project/ncpeh-demo/issues/51)). En utrulling som feiler på dem, lykkes når den
-  kjøres igjen, når databasen er oppe.
+- **Migreringene til API-et, behandlingsappen og portalen** venter nå på en database som våkner, slik
+  identitetsleverandørens gjør, og prøver igjen i opptil 180 s til sammen, eller `MIGRATE_TIMEOUT_SECONDS`, men har
+  ikke vekket noen i Azure ennå. En utrulling som feiler på dem, lykkes når den kjøres igjen, når databasen er oppe.
 - **Lagringsrollen til en ny function app.** Opplastingen av utrullingspakken til en function app som nettopp er
   opprettet, kan feile med 403 mens rollen dens på lagringskontoen trer i kraft, noe en ny kjøring kommer forbi (se
   [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
