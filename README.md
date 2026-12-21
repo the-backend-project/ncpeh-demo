@@ -523,6 +523,38 @@ without a default, before it runs the program, so a setting of the table without
 `databaseAutoPauseDelay`, isn't declared there. `ConfigurationTest` checks that `Pulumi.demo.yaml` sets every key
 `Pulumi.yaml` requires, which the tests under Pulumi's mocks don't.
 
+### Demonstrating it
+
+The demo plays a doctor in Sweden who looks up the summary of a Norwegian patient, and then the patient, who sees who
+looked. The URLs of the apps are in the summary of the run of `deploy.yml` that deployed the stack, or in its outputs:
+`pulumi --cwd modules/tools/deploy --stack demo stack output`, `treatmentUrl` and `portalUrl` among them. Azure adds a
+random suffix to them, as in `https://ncpeh-treatment-<suffix>.azurewebsites.net`.
+
+1. **Wake the apps.** They scale to zero, and the database pauses after an hour without connections, so the first
+   request may take a minute. A minute or two before, open `/health` of the treatment app, the API and the identity
+   provider, and wait for `OK`.
+2. **The doctor abroad.** Open the treatment app, `treatmentUrl`, and click **Sign in**. The identity provider sends
+   the browser on to the stub of the eID of the country of treatment, where you choose a fictional doctor, Dr. Astrid
+   Lindqvist or Dr. Erik Johansson, with no password. Back in the treatment app, enter an identity number of one of the
+   patients of the stubs (see [Running](#running)), such as `14835840264`, Ingrid Haugen, whose summary is whole,
+   tick **Emergency treatment** to ask for emergency treatment rather than treatment, and click **Look up**. The
+   summary shows her allergies, problems, coded in ICPC-2 and transcoded to ICD-10, medications and alerts, while
+   procedures and medical devices are always unavailable. The first summary after the API has started takes a few
+   seconds longer (see [Gaps](#gaps)). The other patients show a partial summary, a patient who opted out, and a summary
+   that doesn't validate and isn't disclosed.
+3. **The patient.** Open the page of the access log of the citizen portal, `portalUrl` followed by `/log`, and enter
+   the same identity number. It shows each disclosure, newest first: when, the country and the contact point that
+   asked, the doctor with their role and organisation, the purpose, and the sections disclosed. The checks of
+   `deploy.yml` disclose Ingrid Haugen's summary too, so her log has more entries than yours. A patient whose summary
+   was refused, or never asked for, has no log, which the page says. In the demo anyone can look up any patient's log
+   there, without signing in (see [Disclosures](#disclosures)).
+
+Things to point out: the doctor signs in with the eID of their own country, not a Norwegian one; a national service
+that fails or is slow doesn't fail the summary, as its sections say the information is unavailable; and each request is
+kept as the audit trail, which the patient sees the disclosures of. The check of `deploy.yml` doesn't sign in at the
+treatment app, so try steps 1 and 2 once before showing them (see [Not tried yet](#not-tried-yet)). Without the
+treatment app, `bin/check-azure.sh demo` asks for Ingrid Haugen's summary as `ncp-se` and prints its sections.
+
 ### Costs
 
 Most of it scales to zero: the function apps cost only while they handle requests, and the database is free, within
@@ -579,6 +611,8 @@ attention:
   resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
   compute.
+- **Signing in at the treatment app.** `bin/check-azure.sh` asks for summaries as `ncp-se`, and doesn't sign a doctor
+  in at the treatment app through the identity provider and the eID stub, which hasn't been tried in Azure.
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
