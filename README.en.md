@@ -31,11 +31,16 @@ You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i
 <http://localhost:8083> in [Compose](#running):
 
 1. **Sign in**, and choose one of the fictional doctors of the Swedish eID stub. There is no password.
-2. Look up **14835840264**, Ingrid Haugen, for her whole summary. [The other patients](#running) give a partial
-   summary, a refusal or an invalid summary.
+2. Look up **14835840264**, Ingrid Haugen, for her whole summary.
 3. See the patient's side: open the citizen portal's access log, at
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, or <http://localhost:8084/log>, and sign in at the eID stub
    as Ingrid Haugen. Her log shows who looked, from where and why.
+4. Look up the other patients, and see what the doctor gets:
+   - **02918511353**, Lars Berg: a summary with no known allergies.
+   - **23867225269**: a refusal, as the patient has opted out of sharing their summary across borders.
+   - **09814933366**: a partial summary, as the medication list fails.
+   - **30889114491**: a partial summary, as the core health record is too slow.
+   - **05856627766**: an invalid summary, which isn't disclosed, as the core health record has a problem without a code.
 
 ## What the demo shows
 

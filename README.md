@@ -33,11 +33,16 @@ Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195
 <http://localhost:8083> i [Compose](#kjøring):
 
 1. **Sign in**, og velg en av de oppdiktede legene i den svenske eID-stubben. Det er ikke noe passord.
-2. Slå opp **14835840264**, Ingrid Haugen, for hele sammendraget hennes. [De andre pasientene](#kjøring) gir et
-   delvis sammendrag, et avslag eller et ugyldig sammendrag.
+2. Slå opp **14835840264**, Ingrid Haugen, for hele sammendraget hennes.
 3. Se pasientens side: åpne innsynsloggen i innbyggerportalen, på
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, og logg inn i eID-stubben
    som Ingrid Haugen. Loggen hennes viser hvem som så, fra hvor og hvorfor.
+4. Slå opp de andre pasientene, og se hva legen får:
+   - **02918511353**, Lars Berg: et sammendrag uten kjente allergier.
+   - **23867225269**: et avslag, siden pasienten har reservert seg mot å dele sammendraget over landegrensene.
+   - **09814933366**: et delvis sammendrag, siden legemiddellisten feiler.
+   - **30889114491**: et delvis sammendrag, siden kjernejournalen er for treg.
+   - **05856627766**: et ugyldig sammendrag, som ikke utleveres, siden kjernejournalen har et problem uten kode.
 
 ## Hva demoen viser
 
