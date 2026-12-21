@@ -111,8 +111,8 @@ object Deploy {
         )
       })
       // Registered again with new keys, which the identity provider refuses as the client ids are taken, which the
-      // script tells
-      .triggers(Output.of(listOf<Any>(settings.ncpJwks, apiJwks)))
+      // script tells, and with a new database, which the identity provider keeps its clients in
+      .triggers(database.databaseId().applyValue { listOf<Any>(settings.ncpJwks, apiJwks, it) })
       .build(), CustomResourceOptions.builder().dependsOn(idp).build())
     // After the API's client is registered, which it gets the tokens for the portal as
     val api = FunctionsApp(apiName, apps.api, after(idp, sources, register))

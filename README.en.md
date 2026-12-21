@@ -646,8 +646,9 @@ attention:
 - **The virtual network.** Nothing but the apps should reach the database: check that the server's public network access
   is disabled, and that it has no firewall rules. With all their outbound traffic going through the network, check too
   that the apps reach the Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
-- **`ncp-se` and `ncpeh-api` are registered once.** New keys in the stack's configuration aren't taken, as their
-  client ids are taken. Destroy the stack to change them.
+- **`ncp-se` and `ncpeh-api` are registered once for each database.** New keys in the stack's configuration aren't
+  taken, as their client ids are taken. Destroy the stack to change them. A new database, as when the server is
+  replaced, has them registered again.
 
 ## Gaps
 

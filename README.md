@@ -650,8 +650,9 @@ trenge oppmerksomhet:
 - **Det virtuelle nettverket.** Ingenting annet enn appene skal nå databasen: sjekk at offentlig nettverkstilgang til
   serveren er slått av, og at den ikke har noen brannmurregler. Med all utgående trafikk gjennom nettverket, sjekk også
   at appene når Event Hubs-navnerommet med `disclosures` satt til `kafka`, og internett utenfor Azure.
-- **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
-  klient-id-ene allerede er tatt. Slett stacken for å endre dem.
+- **`ncp-se` og `ncpeh-api` registreres én gang for hver database.** Nye nøkler i konfigurasjonen til stacken tas ikke i
+  bruk, siden klient-id-ene allerede er tatt. Slett stacken for å endre dem. En ny database, som når serveren erstattes,
+  får dem registrert på nytt.
 
 ## Begrensninger
 
