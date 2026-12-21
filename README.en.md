@@ -127,8 +127,9 @@ Patient Summary profiles, which are downloaded by the build from [packages.fhir.
 their checksums. Each resource declares its profile in `meta.profile`, as the slicing of the Bundle is open and would
 otherwise let a resource through unchecked. The packages hold thousands of profiles, value sets and code systems, of
 which a summary needs a few hundred, so the API only reads their indexes when it starts, in under a second, and parses
-each resource the first time the validator asks for it. The first summary therefore takes a few seconds longer than the
-next ones, which take a fraction of a second.
+each resource the first time the validator asks for it. Once it listens, it warms the validator up in the background, by
+validating a summary of a patient of the stubs, which has an entry of each profile, so that the first summary asked for
+needn't wait a few seconds while they are parsed. Summaries take a fraction of a second after that.
 
 ### Disclosures
 
@@ -589,7 +590,7 @@ attention:
 
 - **Cold starts.** The check ran right after the deployment, while the apps were up. A summary asked for after a while
   without requests starts the treatment app, the API, whose first
-  summary waits a few seconds while the profiles are parsed (see [Gaps](#gaps)), and the identity provider, and may
+  summary may wait while the validator warms up (see [Gaps](#gaps)), and the identity provider, and may
   resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
   compute.
@@ -620,10 +621,10 @@ attention:
   provider, where each country would have an eID of its own.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
-- **The first summary is slower**: the validator parses the profiles a summary is validated against when it first
-  needs them, which makes the first summary take around 3 s longer on the JVM, and 6 s in the native image on 4
-  cores, about half of it HAPI FHIR parsing all of FHIR R4's own definitions to find its types. The API itself starts
-  in about a second. This matters where the API is started on demand, as in Azure Functions.
+- **A summary right after the start is slower**: the validator is warmed up after the API starts listening, which
+  takes around 3 s on the JVM, and 6 s in the native image on 4 cores, about half of it HAPI FHIR parsing all of FHIR
+  R4's own definitions to find its types. The API itself starts in about a second. A summary asked for in the meantime
+  waits for what is still to be parsed. This matters where the API is started on demand, as in Azure Functions.
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
