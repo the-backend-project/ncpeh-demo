@@ -706,7 +706,6 @@
 a0152b1897c4a6e7dd36e5f686f0e631c3839b5db208b38daa11a4f6dc9b25ff  com/github/luben/zstd-jni/1.5.5-11/zstd-jni-1.5.5-11.pom
 a09d190eaa6a79616bc5f4b5404e94b0cab559803a98c8a090c4099962f41f92  com/google/protobuf/protobuf-java-util/3.25.5/protobuf-java-util-3.25.5.pom
 a151df1e2e0b48618d8b06a180748a29b3abb39b1b2396f6a1c879a727488c6e  com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.pom
-a16d7196da29bbf7ed7d49db0f30753a9a35dc2aa47f074ca04b0b07afb6e603  com/github/thxmasj/backend/deploy/deploy-azure/0.9.0/deploy-azure-0.9.0.pom
 a171ee4c734dd2da837e4b16be9df4661afab72a41adaf31eb84dfdaf936ca26  com/google/guava/failureaccess/1.0.1/failureaccess-1.0.1.jar
 a177f84e01c3829a357b8f135686ae7dd8c35d1c2089a390ef089340aa47cd21  org/apache/maven/plugins/maven-plugins/43/maven-plugins-43.pom
 a17955976070c0573235ee662f2794a78082758b61accffce8d3f8aedcd91047  org/apache-extras/beanshell/bsh/2.0b6/bsh-2.0b6.jar
@@ -816,7 +815,6 @@ b6f316f5b321a97ac5aeb7e5c5d23c69bfc2a59cfb5b40bac133b071dbaa7048  io/opentelemet
 b73d466d6800105db3dad10d394722fe25f0c3fa51751ecb97ef6a911cf03fe8  com/github/thxmasj/backend/diagram/0.5.0/diagram-0.5.0.jar
 b748c05658b1fed1ceb73f527a05983593572e351d90b411f780ed1fa05b4afa  org/codehaus/plexus/plexus-compiler-api/2.17.0/plexus-compiler-api-2.17.0.jar
 b7d23e93a34537ce332708269a0d1404788a5b5e1949e82f5535fce51b3ea95b  io/perfmark/perfmark-api/0.26.0/perfmark-api-0.26.0.jar
-b7e07c8a221b68b16bae22680e6788d918d2f9644be6ed7378f091ac86b01a2d  com/github/thxmasj/backend/deploy/deploy-azure/0.9.0/deploy-azure-0.9.0.jar
 b826ddd92f9d7cc64371a02fa0830c154d67c98370ea54a2d196e72eb590ad28  commons-codec/commons-codec/1.16.1/commons-codec-1.16.1.pom
 b87a94d774976f7e72bc4b4487343b5cdef992ff92364407e5559466414e2777  io/netty/netty-buffer/4.2.22.Final/netty-buffer-4.2.22.Final.jar
 b8831c21b03fe27c161d316ad5abe009c3c9ae31be1c4eace5d58d68bad07549  org/apache/maven/plugins/maven-surefire-plugin/3.7.0/maven-surefire-plugin-3.7.0.jar
@@ -964,6 +962,7 @@ d82408269aada2eb1521ee8ff17f7c67333684f8ed2a09a9e35badd2e7575957  org/apache/mav
 d8531a746c988f7f68ed5f188cdea945006aea993ec5df9e524e0d27d61491da  org/mockito/mockito-bom/4.11.0/mockito-bom-4.11.0.pom
 d854f79a86be682184cf1d7f721fa74483dc7234a8434172ccf843036a344f98  io/opentelemetry/opentelemetry-bom/1.62.0/opentelemetry-bom-1.62.0.pom
 d8ddc436506a6d2288bcb0cc12c0257793005af1ae67c53d7d7c6c1fd59d82af  eu/maveniverse/maven/domtrip/domtrip-maven/1.5.1/domtrip-maven-1.5.1.jar
+d8fb9aae4afe3d7c9f87cfbc44556710385b331443a4e41ce9de215c3bbc4b86  com/github/thxmasj/backend/deploy/deploy-azure/0.9.1/deploy-azure-0.9.1.pom
 d91319771d4c2cff275970e84c12060b6b89c07d336e6c7f0419d54e6a80c30e  ca/uhn/hapi/fhir/hapi-fhir-caching-caffeine/9.0.1/hapi-fhir-caching-caffeine-9.0.1.jar
 d931cf99cfd3554d322809df03c43ef897082cd480d6ff91b44d8f067ca324c8  org/slf4j/slf4j-parent/2.0.20/slf4j-parent-2.0.20.pom
 d982ea53e3fbcc2bb9c86e0aa19e8627034cf4a03f321e2391a3f8dc6dd9be59  io/github/resilience4j/resilience4j-core/1.7.1/resilience4j-core-1.7.1.pom
@@ -1050,6 +1049,7 @@ eefb37e49eef91cd53d741dd128c24334af01976cd9f305345ce6504152967a5  com/github/thx
 ef36d72e1d5cc6d616079019f364fac2cba75f8f8d9b15abfe89079291fe7a22  io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar
 ef608b83c3bb6c8e3e6b3beaa38842ba15963b46495e4af91b0746c8b750f3b9  org/tukaani/xz/1.10/xz-1.10.pom
 efcd7c7d176a62756017f27546761493260b1edff6758b8658ce1a963aa1d685  io/opentelemetry/opentelemetry-exporter-sender-okhttp/1.40.0/opentelemetry-exporter-sender-okhttp-1.40.0.pom
+efe32a253692818a92bf391be3ce5232cd7743ff4e21ae71c2b7f73d089a50f2  com/github/thxmasj/backend/deploy/deploy-azure/0.9.1/deploy-azure-0.9.1.jar
 f02a95fa1a5e95edb3ed859fd0fb7df709d121a35290eff8b74dce2ab7f4d6ed  com/google/j2objc/j2objc-annotations/2.8/j2objc-annotations-2.8.jar
 f05712f423813d1ff5ba7cef15f2497f7e1079fcfb96b7943c0e83160334fe07  com/github/thxmasj/backend/diagram/0.5.0/diagram-0.5.0.pom
 f0eee932bfb246b0dfbebc089261364c603dbadead18fc55fd6342c17c56f34c  org/bouncycastle/bc-jdk18on-bom/1.84/bc-jdk18on-bom-1.84.pom
