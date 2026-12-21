@@ -25,7 +25,8 @@ pasient hvem som har sett deres.
 
 ## Prøv den
 
-> [!WARNING]
+> ⚠️ **Advarsel**
+>
 > I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
 
 Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
