@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.api
 
 import com.github.thxmasj.backend.core.JsonLinesListener
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
@@ -36,7 +37,10 @@ import reactor.core.publisher.Mono
 ///   `KAFKA_BOOTSTRAP_SERVERS` is set, as in Compose, and otherwise delivers them to the citizen portal at `PORTAL_URL`
 ///   over HTTP, with an access token of the identity provider it gets as the client `CLIENT_ID`, authenticated with
 ///   the private key `CLIENT_KEY`, as on Azure, which spares the deployment a Kafka broker.
-/// - `ncpeh-api migrate` creates the database schema and exits. Run it as a one-off admin process before serving.
+/// - `ncpeh-api migrate` creates the database schema, for the role in `DATABASE_ROLE`, and exits, with 1 if it fails.
+///   It reads only the database's settings, and tries again while the database is unavailable, as a serverless Azure
+///   SQL database is while it resumes from auto-pause, for `MIGRATE_TIMEOUT_SECONDS` in all, 180 by default. Run it as
+///   a one-off admin process before serving.
 object Ncpeh {
 
   // The application is configured and deployed for SQL Server, including Azure SQL
@@ -45,19 +49,15 @@ object Ncpeh {
   @JvmStatic
   fun main(args: Array<String>) {
     val t0 = System.nanoTime()
-    val config = Config.fromEnvironment(System.getenv())
     when (args.firstOrNull() ?: "serve") {
       "serve" -> {
-        val running = start(config)
+        val running = start(Config.fromEnvironment(System.getenv()))
         println("Listening on port ${running.server.port()} after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
         // A container runtime stops the process with SIGTERM, which runs the shutdown hooks
         Runtime.getRuntime().addShutdownHook(Thread { running.close() })
         running.server.awaitClosed()
       }
-      "migrate" -> {
-        migrate(config)
-        println("Migrated schema ${config.schema}")
-      }
+      "migrate" -> Migration.run(System.getenv(), Config.DEFAULT_SCHEMA)
       else -> {
         System.err.println("Usage: ncpeh-api [serve|migrate]")
         exitProcess(2)
@@ -73,14 +73,6 @@ object Ncpeh {
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
       runCatching { producer?.close() }.onFailure { System.err.println("Failed to stop the Kafka producer: $it") }
     }
-  }
-
-  /// Creates the schema if it does not exist, and fails if it exists with a different structure
-  internal fun migrate(config: Config) {
-    val role = config.required(config.role, "DATABASE_ROLE")
-    database.createSchema(DataSourceBuilder(database, config.database).build(), config.schema, role)
-      .timeout(Duration.ofSeconds(30))
-      .block()
   }
 
   internal fun start(config: Config): Running {

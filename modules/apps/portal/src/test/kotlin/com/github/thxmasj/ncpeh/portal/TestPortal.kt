@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.portal
 
 import com.github.thxmasj.backend.core.DataType
+import com.github.thxmasj.backend.core.Migration
 import com.nimbusds.jose.JOSEObjectType
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -55,8 +56,8 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
 
   init {
     try {
-      Portal.migrate(config("testadmin", "Please_hide_me_too!", environment))
-      running = Portal.start(config("testlogin", "Please_hide_me!", environment))
+      Migration.migrate(env("testadmin", "Please_hide_me_too!", environment), Portal.Config.DEFAULT_SCHEMA)
+      running = Portal.start(Portal.Config.fromEnvironment(env("testlogin", "Please_hide_me!", environment)))
     } catch (e: Exception) {
       idp.stop(0)
       throw e
@@ -68,7 +69,7 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
     idp.stop(0)
   }
 
-  private fun config(user: String, password: String, environment: Map<String, String>) = Portal.Config.fromEnvironment(mapOf(
+  private fun env(user: String, password: String, environment: Map<String, String>) = mapOf(
     "PORT" to port.toString(),
     "URL" to url,
     "CLIENT_SECRET" to "portal-secret",
@@ -83,7 +84,7 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
     "TOKEN_ISSUER" to issuer,
     "TOKEN_KEYS_URL" to "$issuer/jwks",
     "KAFKA_TOPIC" to topic,
-  ) + environment)
+  ) + environment
 
   /// A disclosure as the contact point publishes it
   fun disclosure(

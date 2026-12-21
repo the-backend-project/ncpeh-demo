@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.api
 
 import com.github.thxmasj.backend.core.DataType
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.ncpeh.sources.Patients
 import com.github.thxmasj.ncpeh.sources.Sources
 import com.nimbusds.jose.JOSEObjectType
@@ -67,11 +68,11 @@ class NcpehTest {
       }
       start()
     }
-    Ncpeh.migrate(config("testadmin", "Please_hide_me_too!", 0))
+    Migration.migrate(environment("testadmin", "Please_hide_me_too!", 0), Config.DEFAULT_SCHEMA)
     // The port is chosen first, as the API must know the URL its DPoP proofs are made for
     val port = java.net.ServerSocket(0).use { it.localPort }
     url = "http://localhost:$port"
-    running = Ncpeh.start(config("testlogin", "Please_hide_me!", port))
+    running = Ncpeh.start(Config.fromEnvironment(environment("testlogin", "Please_hide_me!", port)))
     consumer = KafkaConsumer<String, String>(mapOf(
       "bootstrap.servers" to "localhost:19092",
       "group.id" to schema,
@@ -89,9 +90,9 @@ class NcpehTest {
     if (::sources.isInitialized) sources.stop(0)
   }
 
-  private fun config(user: String, password: String, port: Int): Config {
+  private fun environment(user: String, password: String, port: Int): Map<String, String> {
     val sourcesUrl = "http://localhost:${sources.address.port}"
-    return Config.fromEnvironment(mapOf(
+    return mapOf(
       "PORT" to port.toString(),
       "DATABASE_HOST" to "localhost",
       "DATABASE_PORT" to "11433",
@@ -110,7 +111,7 @@ class NcpehTest {
       "SOURCE_TIMEOUT_MILLIS" to "2000",
       "KAFKA_BOOTSTRAP_SERVERS" to "localhost:19092",
       "KAFKA_TOPIC" to topic,
-    ))
+    )
   }
 
   @Test

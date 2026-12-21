@@ -586,10 +586,9 @@ attention:
   string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
   hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
   `KafkaTriggerFilter` is tested with invocations written as the host writes them, also in its native image.
-- **The migrations of the API, the treatment app and the portal** give up after 30 s, which a resuming database can
-  take longer than, while the identity provider's waits for it for up to 180 s (see
-  [#51](https://github.com/the-backend-project/ncpeh-demo/issues/51)). A deployment that fails on them succeeds when
-  run again, once the database is up.
+- **The migrations of the API, the treatment app and the portal** now wait for a resuming database, as the identity
+  provider's does, trying again for up to 180 s in all, or `MIGRATE_TIMEOUT_SECONDS`, but haven't resumed one in Azure
+  yet. A deployment that fails on them succeeds when run again, once the database is up.
 - **A new function app's storage role.** Uploading the deployment package of a function app that was just made may
   fail with 403 while its role on its storage account applies, which a new run gets past (see
   [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).

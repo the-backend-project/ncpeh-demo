@@ -1,5 +1,6 @@
 package com.github.thxmasj.ncpeh.treatment
 
+import com.github.thxmasj.backend.core.Migration
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.ECDSAVerifier
@@ -69,11 +70,11 @@ class TreatmentTest {
       createContext("/") { exchange -> contactPoint(exchange) }
       start()
     }
-    Treatment.migrate(config("testadmin", "Please_hide_me_too!", 0))
+    Migration.migrate(environment("testadmin", "Please_hide_me_too!", 0), Config.DEFAULT_SCHEMA)
     // The port is chosen first, as the redirect URI registered at the identity provider has it
     val port = java.net.ServerSocket(0).use { it.localPort }
     url = "http://localhost:$port"
-    running = Treatment.start(config("testlogin", "Please_hide_me!", port))
+    running = Treatment.start(Config.fromEnvironment(environment("testlogin", "Please_hide_me!", port)))
   }
 
   @AfterAll
@@ -83,7 +84,7 @@ class TreatmentTest {
     if (::idp.isInitialized) idp.stop(0)
   }
 
-  private fun config(user: String, password: String, port: Int) = Config.fromEnvironment(mapOf(
+  private fun environment(user: String, password: String, port: Int) = mapOf(
     "PORT" to port.toString(),
     "DATABASE_HOST" to "localhost",
     "DATABASE_PORT" to "11433",
@@ -101,7 +102,7 @@ class TreatmentTest {
     "NCPEH_URL" to "http://localhost:${ncpeh.address.port}/fhir",
     "PROFESSIONAL_ORGANISATION" to "Karolinska",
     "LOOKUP_TIMEOUT_MILLIS" to "5000",
-  ))
+  )
 
   @Test
   fun `a doctor signs in and sees the summary of a patient`() {

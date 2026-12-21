@@ -4,7 +4,8 @@ import com.github.thxmasj.backend.core.database.DatabaseClient
 import java.net.URI
 import java.time.Duration
 
-/// The configuration of the API, read from environment variables. What only serving needs is null for `migrate`.
+/// The configuration of the API, read from environment variables. What serving requires is null if it isn't set, and
+/// checked when serving starts.
 ///
 /// @param url         the URL the contact points of the countries of treatment call the API at, which their DPoP
 ///                    proofs are for
@@ -20,7 +21,6 @@ internal data class Config(
   val port: Int,
   val database: DatabaseClient.Config,
   val schema: String,
-  val role: String?,
   val url: URI?,
   val issuer: URI?,
   val keys: URI?,
@@ -42,13 +42,15 @@ internal data class Config(
 
   companion object {
 
+    /// The schema of the app, unless `DATABASE_SCHEMA` names another, which `migrate` creates too
+    const val DEFAULT_SCHEMA = "ncpeh"
+
     fun fromEnvironment(env: Map<String, String>): Config {
       val issuer = env["TOKEN_ISSUER"]?.let(URI::create)
       return Config(
         port = env.getOrDefault("PORT", "8080").toInt(),
         database = DatabaseClient.Config.fromEnvironment(env, "mssql"),
-        schema = env.getOrDefault("DATABASE_SCHEMA", "ncpeh"),
-        role = env["DATABASE_ROLE"],
+        schema = env.getOrDefault("DATABASE_SCHEMA", DEFAULT_SCHEMA),
         url = env["API_URL"]?.let(URI::create),
         issuer = issuer,
         keys = env["TOKEN_KEYS_URL"]?.let(URI::create) ?: issuer?.let { URI.create("${it.toString().trimEnd('/')}/.well-known/jwks.json") },
