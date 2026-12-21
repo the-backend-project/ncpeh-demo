@@ -376,10 +376,10 @@ The identity provider isn't built from this repository: the backend project publ
 `modules/tools/deploy` is a [Pulumi](https://www.pulumi.com) program which deploys the demo to Azure Functions, with the
 `FunctionsApp` component of [deploy-azure](https://github.com/the-backend-project/deploy-azure): each process, and the
 identity provider, is a function app of its own. The apps but the stubs, which keep nothing, share one Azure SQL
-database, each in a schema of its own, as they do locally, and the migrate admin process of each is a function app of
-its own. The function apps are integrated with one virtual network, in which the database has a private endpoint. The
-API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a Kafka broker
-would cost a fixed price. With the setting `disclosures` set to `kafka`, they go through [Event
+database, each in a schema of its own, as they do locally, and function apps of their own provision the database of each
+and run its migrate admin process. The function apps are integrated with one virtual network, in which the database has
+a private endpoint. The API delivers the disclosures to the portal over HTTP (see [Disclosures](#disclosures)), as a
+Kafka broker would cost a fixed price. With the setting `disclosures` set to `kafka`, they go through [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) instead, which speaks Kafka: the API
 publishes them with the Kafka outbox, as in Compose, and the portal's Functions host consumes them with a Kafka trigger.
 Read deploy-azure's README for what it deploys for each app, and how.
@@ -387,21 +387,23 @@ Read deploy-azure's README for what it deploys for each app, and how.
 ![The deployment to Azure](docs/images/deployment.svg)
 
 The diagram is a UML deployment diagram, with each node named after its resource, though Azure adds a random suffix to
-the names of the Key Vaults. Each app in Azure is a function app, and each app with a database has a second one,
-`-migrate`, which runs its migrate admin process when the deploying machine calls it. Each app, with its Key Vault, like
-the database's server and the virtual network, is in a resource group of its own, which the legend names rather than
-drawing it. The function apps, the stubs' too, are integrated with the network's subnet `functions`, drawn inside it,
-which all their outbound traffic goes through, and the database's server has a private endpoint in its subnet
-`private-endpoints`, which a private DNS zone of the network resolves the server's name to, as deploy-azure's [The
-virtual network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) describes. So the apps reach
-the database in the network, and no other Azure resource reaches it: its firewall lets only the deploying machine
-through, at the public endpoint, which provisioning needs, with Microsoft Entra authentication only. The rest stays
-public, as deploy-azure leaves it: the apps are reached at the public URLs of their function apps, also by each other,
-and their Key Vaults and storage accounts, and the Event Hubs namespace, at their public endpoints. With `disclosures`
-set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes the place of the path from the API to
-the portal. Left out of the diagram: each app's storage account, managed identities, Application Insights and alerts, as
-deploy-azure's [What is deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and
-Azure Resource Manager, which the deploying machine creates them all through.
+the names of the Key Vaults. Each app in Azure is a function app, and each app with a database has two more,
+`-provision`, which provisions its database, and `-migrate`, which runs its migrate admin process, when the deploying
+machine calls them. Each app, with its Key Vault, like the database's server and the virtual network, is in a resource
+group of its own, which the legend names rather than drawing it. The function apps, the stubs' too, are integrated with
+the network's subnet `functions`, drawn inside it, which all their outbound traffic goes through, and the database's
+server has a private endpoint in its subnet `private-endpoints`, which a private DNS zone of the network resolves the
+server's name to, as deploy-azure's [The virtual
+network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) describes. So the apps reach the
+database in the network, and nothing else reaches it: the server has no public endpoint, and its Entra administrator is
+a managed identity of its own, which only the function apps provisioning the database have. The deploying machine never
+connects to it. The rest stays public, as deploy-azure leaves it: the apps are reached at the public URLs of their
+function apps, also by each other, and their Key Vaults and storage accounts, and the Event Hubs namespace, at their
+public endpoints. With `disclosures` set to `kafka`, an Event Hubs namespace, in a resource group of its own too, takes
+the place of the path from the API to the portal. Left out of the diagram: each app's storage account, managed
+identities, Application Insights and alerts, as deploy-azure's [What is
+deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) describes; and Azure Resource Manager,
+which the deploying machine creates them all through.
 
 What goes over the HTTPS paths:
 
@@ -491,17 +493,15 @@ The images are set by each run and aren't committed. Set up once, outside the co
    ```
 
    `gh variable list --env azure` lists the variables. Settings of the table below, such as `alertEmails`, go into the
-   same file. Don't run `pulumi up` on the stack from the machine: the service principal deploying a stack becomes the
-   Entra administrator of its database server, so deploy it from the workflow only (see deploy-azure's [The server
-   administrator](https://github.com/the-backend-project/deploy-azure#the-server-administrator)).
+   same file.
 3. After the first release, an owner of the organization makes the four packages public, as [Releasing](#releasing)
    says. The workflow can pull them before that too, as it logs in to ghcr.io with the workflow's token.
 
 ### Deploying
 
-A stack of one's own is deployed from a machine, with the images built there or those of a release. The requirements
-are deploy-azure's: Java, Maven, Docker, `curl`, which calls the migrate function apps, the Pulumi and Azure CLIs, and
-the resource providers of [its
+A stack of one's own is deployed from a machine, with the images built there or those of a release. The requirements are
+deploy-azure's: Java, Maven, Docker, which pulls deploy-azure's image of the function apps provisioning the database,
+`curl`, which calls them and the migrate function apps, the Pulumi and Azure CLIs, and the resource providers of [its
 requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs only with `disclosures` set
 to `kafka`, in a subscription and a [region](https://github.com/the-backend-project/deploy-azure#regions) where you can
 create Azure SQL servers. From the repository root:
@@ -562,7 +562,7 @@ and moves its apps into the virtual network.
 | `alertFrequency` | `15` | Minutes between the evaluations of the alerts, or `0` for no alerts |
 | `disclosures` | `http` | How the disclosures go from the API to the portal: `http`, delivered by the API, or `kafka`, through an Event Hubs namespace, which has a fixed price |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
-| `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewall of the database |
+| `deployerIp` | Looked up | Public IP address of the deploying machine, the only one let through to the function apps provisioning the database and running the migrate admin processes |
 
 The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`. Pulumi requires every key `Pulumi.yaml` declares
 without a default, before it runs the program, so a setting of the table without a default, such as
@@ -600,13 +600,13 @@ rest the alerts, and $22 more with Event Hubs.
 The free offer gives the database 100,000 vCore-seconds of compute a month, 32 GB of data and 32 GB of backups, and
 resets at the start of each calendar month. A database that is up is billed for at least half a vCore, so the
 vCore-seconds last some 55 hours of it being up. It pauses 60 minutes after its last connection, which Azure fixes for a
-free database, so a session of half an hour takes some 90 minutes of it. Deploying takes some too, as the migrate admin
-processes connect. When the vCore-seconds are used up, the database pauses until the next month, and the demo with it,
-as every app but the stubs keeps its state there. A subscription has ten free databases, and the region of its first one
-is that of all of them. The free offer has no SLA, keeps the backups for seven days, and can only be given to a database
-when it is made, so changing `databaseUseFreeLimit` on a deployed stack may fail, or take a new database, without the
-data. Without it, the database costs $0.29 an hour while it is up, for half a vCore, up to $210 a month if it never
-pauses, and up to $4.40 a month for 32 GB of storage. Check the [pricing
+free database, so a session of half an hour takes some 90 minutes of it. Deploying takes some too, as provisioning and
+the migrate admin processes connect. When the vCore-seconds are used up, the database pauses until the next month, and
+the demo with it, as every app but the stubs keeps its state there. A subscription has ten free databases, and the
+region of its first one is that of all of them. The free offer has no SLA, keeps the backups for seven days, and can
+only be given to a database when it is made, so changing `databaseUseFreeLimit` on a deployed stack may fail, or take a
+new database, without the data. Without it, the database costs $0.29 an hour while it is up, for half a vCore, up to
+$210 a month if it never pauses, and up to $4.40 a month for 32 GB of storage. Check the [pricing
 calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
@@ -639,9 +639,13 @@ attention:
 - **A new function app's storage role.** Uploading the deployment package of a function app that was just made may
   fail with 403 while its role on its storage account applies, which a new run gets past (see
   [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
-- **The virtual network.** Nothing but the apps should reach the database: check that the server has no firewall rule
-  for Azure services. With all their outbound traffic going through the network, check too that the apps reach the
-  Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
+- **Provisioning in Azure.** Since deploy-azure 0.9.0, a function app of each app with a database provisions it, as the
+  server's own managed identity, which takes the place of the principal deploying as its Entra administrator at the
+  first deployment after, and the server's public endpoint is disabled. This hasn't run in Azure yet, neither in
+  deploy-azure nor here.
+- **The virtual network.** Nothing but the apps should reach the database: check that the server's public network access
+  is disabled, and that it has no firewall rules. With all their outbound traffic going through the network, check too
+  that the apps reach the Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
 - **`ncp-se` and `ncpeh-api` are registered once.** New keys in the stack's configuration aren't taken, as their
   client ids are taken. Destroy the stack to change them.
 

@@ -31,7 +31,7 @@ class DeployTest {
     val reached = Regex("""^(\w+) -+> (\w+)""", RegexOption.MULTILINE).findAll(plantUml)
       .filter { it.groupValues[1] in setOf("browser", "ncp", "citizen", "patient", "deployer") }
       .map { it.groupValues[2] }.toSet()
-    assertThat(reached).containsExactlyInAnyOrder("ncpeh_treatment", "ncpeh_api", "ncpeh_idp", "ncpeh_portal", "ncpeh_db")
+    assertThat(reached).containsExactlyInAnyOrder("ncpeh_treatment", "ncpeh_api", "ncpeh_idp", "ncpeh_portal")
     assertThat(declared).containsAll(reached)
   }
 
@@ -45,23 +45,22 @@ class DeployTest {
       .containsPattern("""ncpeh_portal -+> ncpeh_events\b.*Kafka""")
   }
 
-  /// Every app, and the function app of the migrate admin process of each app with a database, is drawn in the subnet
-  /// of function apps of the network, through which it sends its outbound traffic, and reaches the database at its
-  /// private endpoint in the subnet of private endpoints, which the firewall of the server doesn't let other Azure
-  /// services past
+  /// Every app, and the function apps provisioning the database and running the migrate admin process of each app with
+  /// a database, is drawn in the subnet of function apps of the network, through which it sends its outbound traffic,
+  /// and reaches the database at its private endpoint in the subnet of private endpoints. The server has no public
+  /// endpoint in a network, so nothing reaches it directly, the deploying machine neither
   @Test
   fun virtualNetwork() {
     val plantUml = plantUml(settings)
     val apps = listOf("ncpeh_sources", "ncpeh_idp", "ncpeh_api", "ncpeh_treatment", "ncpeh_portal")
     val withDatabase = apps - "ncpeh_sources"
-    val functions = (apps + withDatabase.map { "${it}_migrate" })
-    assertThat(nested(plantUml, "ncpeh_network_functions")).containsExactlyInAnyOrderElementsOf(functions)
+    val admin = withDatabase.flatMap { listOf("${it}_provision", "${it}_migrate") }
+    assertThat(nested(plantUml, "ncpeh_network_functions")).containsExactlyInAnyOrderElementsOf(apps + admin)
     assertThat(nested(plantUml, "ncpeh_network_private_endpoints")).containsExactly("ncpeh_db_endpoint")
     assertThat(nested(plantUml, "ncpeh_network")).doesNotContain("ncpeh_db", "ncpeh_api_vault")
     assertThat(Regex("""^(\w+) -+> ncpeh_db_endpoint : TDS""", RegexOption.MULTILINE).findAll(plantUml)
-      .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(withDatabase + withDatabase.map { "${it}_migrate" })
-    assertThat(Regex("""^(\w+) -+> ncpeh_db : TDS""", RegexOption.MULTILINE).findAll(plantUml)
-      .map { it.groupValues[1] }.toList()).containsExactly("deployer")
+      .map { it.groupValues[1] }.toList()).containsExactlyInAnyOrderElementsOf(withDatabase + admin)
+    assertThat(plantUml).doesNotContainPattern("""-+> ncpeh_db : TDS""")
     assertThat(plantUml).doesNotContain("Azure services")
   }
 

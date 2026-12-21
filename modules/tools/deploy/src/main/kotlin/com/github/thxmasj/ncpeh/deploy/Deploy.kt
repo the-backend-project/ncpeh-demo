@@ -22,9 +22,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 /// The Pulumi program deploying ncpeh-demo to Azure Functions, configured by the stack configuration described in
 /// `Pulumi.yaml`, which `bin/configure-azure.sh` sets up. Each process, and the identity provider of the backend
 /// project, is a function app of its own, made with the `FunctionsApp` component of deploy-azure. The apps but the
-/// stubs keep their state in one database, each in a schema of its own as in compose.yaml, and their migrate admin
-/// processes are function apps of their own. The function apps are all integrated with one virtual network, in which
-/// the database has a private endpoint, so that no other Azure resource reaches it. The API delivers the disclosures to
+/// stubs keep their state in one database, each in a schema of its own as in compose.yaml, which function apps of their
+/// own provision and migrate, with the migrate admin process. The function apps are all integrated with one virtual
+/// network, in which the database has a private endpoint, and the server no public endpoint, so that nothing else
+/// reaches it, the deploying machine neither. The API delivers the disclosures to
 /// the portal over HTTP, or, with the setting `disclosures` `kafka`, publishes them to an Event Hubs namespace, which
 /// speaks Kafka. [Apps] says what each is given.
 ///
@@ -129,8 +130,9 @@ object Deploy {
   }
 
   /// The nodes of the deployment diagram outside Azure, above it, ordered from left to right as the apps they call: the
-  /// treatment app, the API and the portal, which patients sign in to. They reach the function apps by their aliases, as `ncpeh_api`, and the SQL
-  /// server as `ncpeh_db`.
+  /// treatment app, the API and the portal, which patients sign in to. They reach the function apps by their aliases, as
+  /// `ncpeh_api`. The deploying machine never reaches the database: it calls the function apps that provision it and run
+  /// the migrate admin processes, which aren't drawn, so as not to crowd the diagram.
   private val OUTSIDE = """
     node "Browser of a health professional abroad" <<device>> as browser
     node "Contact point of another country" <<system>> as ncp
@@ -147,7 +149,6 @@ object Deploy {
     citizen --> ncpeh_idp : HTTPS
     patient --> ncpeh_portal : HTTPS
     deployer --> ncpeh_idp : HTTPS
-    deployer --> ncpeh_db : TDS
     """.trimIndent()
 
   /// Deployed after the resources

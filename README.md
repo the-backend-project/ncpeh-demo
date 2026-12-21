@@ -376,10 +376,10 @@ Identitetsleverandøren bygges ikke fra dette repositoriet: backend-prosjektet p
 `modules/tools/deploy` er et [Pulumi](https://www.pulumi.com)-program som ruller ut demoen til Azure Functions, med
 komponenten `FunctionsApp` i [deploy-azure](https://github.com/the-backend-project/deploy-azure): hver prosess, og
 identitetsleverandøren, er en egen function app. Appene unntatt stubbene, som ikke tar vare på noe, deler én Azure
-SQL-database, hver i sitt eget skjema, som de gjør lokalt, og migrate-adminprosessen til hver er en egen function app.
-Function appene er integrert med ett virtuelt nettverk, der databasen har et privat endepunkt. API-et leverer
-utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en Kafka-broker ville kostet en fast
-pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
+SQL-database, hver i sitt eget skjema, som de gjør lokalt, og egne function apper provisjonerer databasen til hver og
+kjører migrate-adminprosessen dens. Function appene er integrert med ett virtuelt nettverk, der databasen har et privat
+endepunkt. API-et leverer utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en Kafka-broker
+ville kostet en fast pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), som snakker Kafka: API-et
 publiserer dem med Kafka-utboksen, som i Compose, og Functions-verten til portalen konsumerer dem med en Kafka-trigger.
 Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
@@ -387,20 +387,21 @@ Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
 ![Utrullingen til Azure](docs/images/deployment.svg)
 
 Diagrammet er et UML-deploymentdiagram, der hver node har navnet til ressursen sin, selv om Azure legger et tilfeldig
-suffiks til navnene på Key Vaultene. Hver app i Azure er en function app, og hver app med database har en til,
-`-migrate`, som kjører migrate-adminprosessen dens når maskinen som ruller ut, kaller den. Hver app, med Key Vaulten
-sin, som serveren til databasen og det virtuelle nettverket, ligger i en egen ressursgruppe, som forklaringen nevner i
-stedet for å tegne den. Function appene, også stubbenes, er integrert med subnettet `functions` i nettverket, og tegnet
-inni det, og all utgående trafikk fra dem går gjennom det. Serveren til databasen har et privat endepunkt i subnettet
-`private-endpoints`, som en privat DNS-sone i nettverket oversetter navnet til serveren
-til, slik [The virtual network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) i deploy-azure
-beskriver. Slik når appene databasen i nettverket, og ingen andre Azure-ressurser når den: brannmuren slipper bare
-gjennom maskinen som ruller ut, på det offentlige endepunktet, som provisjoneringen trenger, bare med Microsoft
-Entra-autentisering. Resten er offentlig, slik deploy-azure lar det være: appene nås på de offentlige URL-ene til
-function appene sine, også av hverandre, og Key Vaultene og lagringskontoene deres, og Event Hubs-navnerommet, på de
-offentlige endepunktene sine. Med `disclosures` satt til `kafka` tar et Event Hubs-navnerom, også i en egen
-ressursgruppe, plassen til veien fra API-et til portalen. Utelatt fra diagrammet: lagringskontoen, managed identities,
-Application Insights og varslene til hver app, slik [What is
+suffiks til navnene på Key Vaultene. Hver app i Azure er en function app, og hver app med database har to til,
+`-provision`, som provisjonerer databasen dens, og `-migrate`, som kjører migrate-adminprosessen dens, når maskinen som
+ruller ut, kaller dem. Hver app, med Key Vaulten sin, som serveren til databasen og det virtuelle nettverket, ligger i
+en egen ressursgruppe, som forklaringen nevner i stedet for å tegne den. Function appene, også stubbenes, er integrert
+med subnettet `functions` i nettverket, og tegnet inni det, og all utgående trafikk fra dem går gjennom det. Serveren
+til databasen har et privat endepunkt i subnettet `private-endpoints`, som en privat DNS-sone i nettverket oversetter
+navnet til serveren til, slik [The virtual
+network](https://github.com/the-backend-project/deploy-azure#the-virtual-network) i deploy-azure beskriver. Slik når
+appene databasen i nettverket, og ingenting annet når den: serveren har ikke noe offentlig endepunkt, og
+Entra-administratoren dens er en egen administrert identitet, som bare function appene som provisjonerer databasen, har.
+Maskinen som ruller ut, kobler seg aldri til den. Resten er offentlig, slik deploy-azure lar det være: appene nås på de
+offentlige URL-ene til function appene sine, også av hverandre, og Key Vaultene og lagringskontoene deres, og Event
+Hubs-navnerommet, på de offentlige endepunktene sine. Med `disclosures` satt til `kafka` tar et Event Hubs-navnerom,
+også i en egen ressursgruppe, plassen til veien fra API-et til portalen. Utelatt fra diagrammet: lagringskontoen,
+managed identities, Application Insights og varslene til hver app, slik [What is
 deployed](https://github.com/the-backend-project/deploy-azure#what-is-deployed) i deploy-azure beskriver; og Azure
 Resource Manager, som maskinen som ruller ut, oppretter dem alle gjennom.
 
@@ -495,18 +496,16 @@ repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp é
    ```
 
    `gh variable list --env azure` lister variablene. Innstillinger fra tabellen nedenfor, som `alertEmails`, går i samme
-   fil. Ikke kjør `pulumi up` på stacken fra maskinen: service principalen som ruller ut en stack, blir
-   Entra-administrator for databaseserveren, så rull den ut bare fra workflowen (se [The server
-   administrator](https://github.com/the-backend-project/deploy-azure#the-server-administrator) i deploy-azure).
+   fil.
 3. Etter den første releasen gjør en eier av organisasjonen de fire pakkene offentlige, slik
    [Utgivelser](#utgivelser) sier. Workflowen kan hente dem før det også, siden den logger inn på ghcr.io med
    workflowens token.
 
 ### Utrulling
 
-En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til
-deploy-azure: Java, Maven, Docker, `curl`, som kaller migrate-function appene, Pulumi- og Azure-CLI-ene, og
-ressursleverandørene i
+En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til deploy-azure:
+Java, Maven, Docker, som puller imaget til deploy-azure for function appene som provisjonerer databasen, `curl`, som
+kaller dem og migrate-function appene, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
 [kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
 til `kafka`, i en subscription og en [region](https://github.com/the-backend-project/deploy-azure#regions) der du kan
 opprette Azure SQL-servere. Fra roten av repositoriet:
@@ -567,7 +566,7 @@ det virtuelle nettverket.
 | `alertFrequency` | `15` | Minutter mellom evalueringene av varslene, eller `0` for ingen varsler |
 | `disclosures` | `http` | Hvordan utleveringene går fra API-et til portalen: `http`, levert av API-et, eller `kafka`, gjennom et Event Hubs-navnerom, som har en fast pris |
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | Organisasjonen til legene i behandlingsappen |
-| `deployerIp` | Slås opp | Offentlig IP-adresse til maskinen som ruller ut, sluppet gjennom brannmuren til databasen |
+| `deployerIp` | Slås opp | Offentlig IP-adresse til maskinen som ruller ut, den eneste som slippes gjennom til function appene som provisjonerer databasen og kjører migrate-adminprosessene |
 
 Nøklene og hemmelighetene, som `bin/configure-azure.sh` setter, er beskrevet i `Pulumi.yaml`. Pulumi krever hver nøkkel som `Pulumi.yaml`
 deklarerer uten standardverdi, før programmet kjøres, så en innstilling i tabellen uten standardverdi, som
@@ -606,12 +605,12 @@ Gratistilbudet gir databasen 100 000 vCore-sekunder med beregning i måneden, 32
 nullstilles ved starten av hver kalendermåned. En database som er oppe, faktureres for minst en halv vCore, så
 vCore-sekundene varer i rundt 55 timer oppetid. Den pauser 60 minutter etter siste tilkobling, noe Azure låser for en
 gratis database, så en økt på en halvtime bruker rundt 90 minutter av den. Utrulling bruker også noe, siden
-migrate-adminprosessene kobler seg til. Når vCore-sekundene er brukt opp, pauser databasen til neste måned, og demoen
-med den, siden alle appene unntatt stubbene har tilstanden sin der. En subscription har ti gratis databaser, og regionen
-til den første er regionen til alle. Gratistilbudet har ingen SLA, beholder sikkerhetskopiene i sju dager, og kan bare
-gis til en database når den opprettes, så å endre `databaseUseFreeLimit` på en stack som er rullet ut, kan feile, eller
-gi en ny database, uten dataene. Uten det koster databasen $0.29 i timen mens den er oppe, for en halv vCore, opptil
-$210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagring. Sjekk
+provisjoneringen og migrate-adminprosessene kobler seg til. Når vCore-sekundene er brukt opp, pauser databasen til neste
+måned, og demoen med den, siden alle appene unntatt stubbene har tilstanden sin der. En subscription har ti gratis
+databaser, og regionen til den første er regionen til alle. Gratistilbudet har ingen SLA, beholder sikkerhetskopiene i
+sju dager, og kan bare gis til en database når den opprettes, så å endre `databaseUseFreeLimit` på en stack som er
+rullet ut, kan feile, eller gi en ny database, uten dataene. Uten det koster databasen $0.29 i timen mens den er oppe,
+for en halv vCore, opptil $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagring. Sjekk
 [priskalkulatoren](https://azure.microsoft.com/pricing/calculator/) for gjeldende priser.
 
 ### Ikke prøvd ennå
@@ -644,9 +643,13 @@ trenge oppmerksomhet:
 - **Lagringsrollen til en ny function app.** Opplastingen av utrullingspakken til en function app som nettopp er
   opprettet, kan feile med 403 mens rollen dens på lagringskontoen trer i kraft, noe en ny kjøring kommer forbi (se
   [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
-- **Det virtuelle nettverket.** Ingenting annet enn appene skal nå databasen: sjekk at serveren ikke har noen
-  brannmurregel for Azure-tjenester. Med all utgående trafikk gjennom nettverket, sjekk også at appene når Event
-  Hubs-navnerommet med `disclosures` satt til `kafka`, og internett utenfor Azure.
+- **Provisjonering i Azure.** Fra deploy-azure 0.9.0 provisjonerer en function app til hver app med database den, som
+  serverens egen administrerte identitet, som tar plassen til principalen som ruller ut, som Entra-administrator ved
+  den første utrullingen etterpå, og det offentlige endepunktet til serveren er slått av. Dette har ikke kjørt i Azure
+  ennå, verken i deploy-azure eller her.
+- **Det virtuelle nettverket.** Ingenting annet enn appene skal nå databasen: sjekk at offentlig nettverkstilgang til
+  serveren er slått av, og at den ikke har noen brannmurregler. Med all utgående trafikk gjennom nettverket, sjekk også
+  at appene når Event Hubs-navnerommet med `disclosures` satt til `kafka`, og internett utenfor Azure.
 - **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
   klient-id-ene allerede er tatt. Slett stacken for å endre dem.
 

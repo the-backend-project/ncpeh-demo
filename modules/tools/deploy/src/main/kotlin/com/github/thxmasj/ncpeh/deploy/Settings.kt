@@ -23,7 +23,9 @@ import com.pulumi.core.TypeShape
 /// @param apiClientKey            the private key of the client the API delivers the disclosures to the portal as, over
 ///                                HTTP, or null if they go by Event Hubs
 /// @param apiJwks                 the public JWK set of that client, which it is registered with, or null
-/// @param deployerIp              the address of the deploying machine, or null to look it up
+/// @param deployerIp              the address of the deploying machine, the only one let through to the function apps
+///                                provisioning the database and running the migrate admin processes, or null to look
+///                                it up
 /// @param alertEmails             who is notified of the alerts on events
 /// @param alertFrequency          minutes between the evaluations of the alerts, or null for the default
 internal data class Settings(
