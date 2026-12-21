@@ -33,24 +33,35 @@ seen theirs.
    as Ingrid Haugen. Her log shows who looked, from where and why.
 
 In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute. The
-URLs are those of the stack `demo`, which [`deploy.yml`](#deploying-a-release) deploys each release to.
 
-It is written in Kotlin on the libraries of The Backend Project, with the
-[HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
+What the demo shows:
+
+- **Every lookup leaves an audit trail.** The contact point remembers who asked for which patient's summary, from which
+  country and for what purpose, which national services answered, and what was disclosed, or why not. Personal data is
+  masked where the trail doesn't need it, and refusals, failures and national services that don't answer are warnings
+  for the operators.
+- **The doctor gets an answer even when a service fails.** The national services are asked with a short timeout. A
+  service that fails or is slow doesn't fail the lookup: the doctor gets what there is, and the summary says what
+  information is missing.
+- **The patient sees who looked**, as Article 9 of the EHDS Regulation entitles them to. Every disclosure goes into an
+  access log in a citizen portal, where the patient signs in with the eID and sees who looked at the summary, from where
+  and why.
+
+The rest of this README is for developers: how the demo is built, run and deployed.
+
+## How it is built
+
+The demo is written in Kotlin on the libraries of [The Backend Project](https://the-backend-project.github.io/backend/),
+with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/) and the Kafka transport of
-[transport-kafka](https://github.com/the-backend-project/transport-kafka). What it shows:
+[transport-kafka](https://github.com/the-backend-project/transport-kafka):
 
-- **The event log is the audit trail.** Each request for a summary is an entity, whose events say who asked for which
-  patient's summary, from which country and for what purpose, which national services answered, and what was disclosed
-  or why not. Personal data is masked in the events where the log doesn't need it. Refusals, failures and an
-  unavailable national service are Warning events, for the operators' dashboards.
-- **A doctor abroad is waiting.** The national services are asked by at-most-once outbox requests with a short
-  timeout. A service that fails or is slow doesn't fail the summary: its sections say that the information is
-  unavailable.
-- **The patient sees who looked**, as Article 9 of the EHDS Regulation entitles them to. Every disclosure is published
-  to Kafka by the Kafka outbox, and a citizen portal consumes them with the Kafka inbox into an access log of each
-  patient, which it shows the patient, signed in with the eID, in a page. On Azure, the API delivers them to the portal
-  over HTTP instead, with the HTTP outbox, which spares the deployment a Kafka broker (see [Disclosures](#disclosures)).
+- The audit trail is the event log. Each lookup is an entity, whose events say what happened, and refusals, failures
+  and unavailable national services are Warning events, for the operators' dashboards.
+- The national services are asked by at-most-once outbox requests.
+- Disclosures are published to Kafka by the Kafka outbox, and the citizen portal consumes them with the Kafka inbox. On
+  Azure, the API delivers them to the portal over HTTP instead, with the HTTP outbox, which spares the deployment a
+  Kafka broker (see [Disclosures](#disclosures)).
 
 ## Modules
 

@@ -34,25 +34,35 @@ pasient hvem som har sett deres.
    som Ingrid Haugen. Loggen hennes viser hvem som så, fra hvor og hvorfor.
 
 I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
-URL-ene er de til stacken `demo`, som [`deploy.yml`](#utrulling-av-en-release) ruller ut hver release til.
 
-Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
-[HTTP-innboksen](https://the-backend-project.github.io/backend/http-inbox/),
+Dette viser demoen:
+
+- **Hvert oppslag etterlater et revisjonsspor.** Kontaktpunktet husker hvem som spurte etter hvilken pasients
+  sammendrag, fra hvilket land og med hvilket formål, hvilke nasjonale tjenester som svarte, og hva som ble utlevert,
+  eller hvorfor ikke. Personopplysninger er maskert der sporet ikke trenger dem, og avslag, feil og nasjonale tjenester
+  som ikke svarer, er advarsler for driften.
+- **Legen får svar selv om en tjeneste svikter.** De nasjonale tjenestene spørres med kort tidsavbrudd. En tjeneste
+  som feiler eller er treg, får ikke oppslaget til å feile: legen får det som finnes, og sammendraget sier hvilke
+  opplysninger som mangler.
+- **Pasienten ser hvem som har sett**, som artikkel 9 i EHDS-forordningen gir dem rett til. Hver utlevering føres i en
+  innsynslogg i en innbyggerportal, der pasienten logger inn med eID og ser hvem som så sammendraget, fra hvor og
+  hvorfor.
+
+Resten av README-en er for utviklere: hvordan demoen er bygget, kjøres og rulles ut.
+
+## Slik er den bygget
+
+Demoen er skrevet i Kotlin på bibliotekene til [The Backend Project](https://the-backend-project.github.io/backend/),
+med [HTTP-innboksen](https://the-backend-project.github.io/backend/http-inbox/),
 [HTTP-utboksen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
-[transport-kafka](https://github.com/the-backend-project/transport-kafka). Dette viser den:
+[transport-kafka](https://github.com/the-backend-project/transport-kafka):
 
-- **Hendelsesloggen er revisjonssporet.** Hver forespørsel om et sammendrag er en entitet, der hendelsene sier hvem som
-  spurte etter hvilken pasients sammendrag, fra hvilket land og med hvilket formål, hvilke nasjonale tjenester som
-  svarte, og hva som ble utlevert, eller hvorfor ikke. Personopplysninger er maskert i hendelsene der loggen ikke
-  trenger dem. Avslag, feil og en nasjonal tjeneste som ikke er tilgjengelig, er Warning-hendelser, for driftens
-  dashbord.
-- **En lege i utlandet venter.** De nasjonale tjenestene spørres med utboksforespørsler som sendes høyst én gang, med
-  kort tidsavbrudd. En tjeneste som feiler eller er treg, får ikke sammendraget til å feile: seksjonene sier at
-  opplysningene ikke er tilgjengelige.
-- **Pasienten ser hvem som har sett**, som artikkel 9 i EHDS-forordningen gir dem rett til. Hver utlevering publiseres
-  til Kafka av Kafka-utboksen, og en innbyggerportal konsumerer dem med Kafka-innboksen til en innsynslogg for hver
-  pasient, som den viser pasienten, innlogget med eID, på en side. I Azure leverer API-et dem i stedet til portalen over
-  HTTP, med HTTP-utboksen, slik at utrullingen slipper en Kafka-broker (se [Utleveringer](#utleveringer)).
+- Revisjonssporet er hendelsesloggen. Hvert oppslag er en entitet, der hendelsene sier hva som skjedde, og avslag,
+  feil og nasjonale tjenester som ikke er tilgjengelige, er Warning-hendelser, for driftens dashbord.
+- De nasjonale tjenestene spørres med utboksforespørsler som sendes høyst én gang.
+- Utleveringene publiseres til Kafka av Kafka-utboksen, og innbyggerportalen konsumerer dem med Kafka-innboksen. I
+  Azure leverer API-et dem i stedet til portalen over HTTP, med HTTP-utboksen, slik at utrullingen slipper en
+  Kafka-broker (se [Utleveringer](#utleveringer)).
 
 ## Moduler
 
