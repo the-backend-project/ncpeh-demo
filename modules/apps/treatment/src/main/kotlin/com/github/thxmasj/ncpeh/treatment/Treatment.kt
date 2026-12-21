@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.treatment
 
 import com.github.thxmasj.backend.core.JsonLinesListener
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
@@ -24,7 +25,10 @@ import kotlin.system.exitProcess
 /// Usage:
 ///
 /// - `ncpeh-treatment` serves the application on `$PORT` until terminated.
-/// - `ncpeh-treatment migrate` creates the database schema and exits. Run it as a one-off admin process before serving.
+/// - `ncpeh-treatment migrate` creates the database schema, for the role in `DATABASE_ROLE`, and exits, with 1 if it
+///   fails. It reads only the database's settings, and tries again while the database is unavailable, as a serverless
+///   Azure SQL database is while it resumes from auto-pause, for `MIGRATE_TIMEOUT_SECONDS` in all, 180 by default. Run
+///   it as a one-off admin process before serving.
 object Treatment {
 
   // The application is configured and deployed for SQL Server, including Azure SQL
@@ -36,19 +40,15 @@ object Treatment {
   @JvmStatic
   fun main(args: Array<String>) {
     val t0 = System.nanoTime()
-    val config = Config.fromEnvironment(System.getenv())
     when (args.firstOrNull() ?: "serve") {
       "serve" -> {
-        val running = start(config)
+        val running = start(Config.fromEnvironment(System.getenv()))
         println("Listening on port ${running.server.port()} after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
         // A container runtime stops the process with SIGTERM, which runs the shutdown hooks
         Runtime.getRuntime().addShutdownHook(Thread { running.close() })
         running.server.awaitClosed()
       }
-      "migrate" -> {
-        migrate(config)
-        println("Migrated schema ${config.schema}")
-      }
+      "migrate" -> Migration.run(System.getenv(), Config.DEFAULT_SCHEMA)
       else -> {
         System.err.println("Usage: ncpeh-treatment [serve|migrate]")
         exitProcess(2)
@@ -64,14 +64,6 @@ object Treatment {
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
       runCatching { tokens.close() }.onFailure { System.err.println("Failed to stop the access token supplier: $it") }
     }
-  }
-
-  /// Creates the schema if it does not exist, and fails if it exists with a different structure
-  internal fun migrate(config: Config) {
-    val role = config.required(config.role, "DATABASE_ROLE")
-    database.createSchema(DataSourceBuilder(database, config.database).build(), config.schema, role)
-      .timeout(Duration.ofSeconds(30))
-      .block()
   }
 
   internal fun start(config: Config): Running {

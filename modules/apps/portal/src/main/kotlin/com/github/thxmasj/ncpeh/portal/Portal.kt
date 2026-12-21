@@ -4,6 +4,7 @@ import com.github.thxmasj.backend.core.DataType
 import com.github.thxmasj.backend.core.EntitySelector.idEvent
 import com.github.thxmasj.backend.core.EntitySelector.newEntity
 import com.github.thxmasj.backend.core.JsonLinesListener
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.Validated.valid
 import com.github.thxmasj.backend.core.database.DataSourceBuilder
@@ -60,7 +61,9 @@ import reactor.core.publisher.Mono
 ///   Functions, where the app scales to zero and a consumer would stop with it, the Functions host may consume them
 ///   with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION`, and post them to the portal instead. By
 ///   default, the contact point delivers them over HTTP there, as the deployment has no Kafka broker.
-/// - `ncpeh-portal migrate` creates the database schema and exits.
+/// - `ncpeh-portal migrate` creates the database schema, for the role in `DATABASE_ROLE`, and exits, with 1 if it
+///   fails. It reads only the database's settings, and tries again while the database is unavailable, as a serverless
+///   Azure SQL database is while it resumes from auto-pause, for `MIGRATE_TIMEOUT_SECONDS` in all, 180 by default.
 object Portal {
 
   const val SCOPE = "access-log"
@@ -80,7 +83,6 @@ object Portal {
     val port: Int,
     val database: DatabaseClient.Config,
     val schema: String,
-    val role: String?,
     val issuer: URI?,
     val keys: URI?,
     val kafka: Map<String, String>,
@@ -88,13 +90,16 @@ object Portal {
     val function: String?,
   ) {
     companion object {
+
+      /// The schema of the portal, unless `DATABASE_SCHEMA` names another, which `migrate` creates too
+      const val DEFAULT_SCHEMA = "ncpeh_portal"
+
       fun fromEnvironment(env: Map<String, String>): Config {
         val issuer = env["TOKEN_ISSUER"]?.let(URI::create)
         return Config(
           port = env.getOrDefault("PORT", "8080").toInt(),
           database = DatabaseClient.Config.fromEnvironment(env, "mssql"),
-          schema = env.getOrDefault("DATABASE_SCHEMA", "ncpeh_portal"),
-          role = env["DATABASE_ROLE"],
+          schema = env.getOrDefault("DATABASE_SCHEMA", DEFAULT_SCHEMA),
           issuer = issuer,
           keys = env["TOKEN_KEYS_URL"]?.let(URI::create) ?: issuer?.let { URI.create("${it.toString().trimEnd('/')}/.well-known/jwks.json") },
           kafka = mapOf("group.id" to "ncpeh-portal", "auto.offset.reset" to "earliest") +
@@ -110,18 +115,14 @@ object Portal {
   @JvmStatic
   fun main(args: Array<String>) {
     val t0 = System.nanoTime()
-    val config = Config.fromEnvironment(System.getenv())
     when (args.firstOrNull() ?: "serve") {
       "serve" -> {
-        val running = start(config)
+        val running = start(Config.fromEnvironment(System.getenv()))
         println("Listening on port ${running.server.port()} after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
         Runtime.getRuntime().addShutdownHook(Thread { running.close() })
         running.server.awaitClosed()
       }
-      "migrate" -> {
-        migrate(config)
-        println("Migrated schema ${config.schema}")
-      }
+      "migrate" -> Migration.run(System.getenv(), Config.DEFAULT_SCHEMA)
       else -> {
         System.err.println("Usage: ncpeh-portal [serve|migrate]")
         exitProcess(2)
@@ -137,13 +138,6 @@ object Portal {
       runCatching { consumer?.close() }.onFailure { System.err.println("Failed to stop consuming: $it") }
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
     }
-  }
-
-  internal fun migrate(config: Config) {
-    val role = config.role ?: throw IllegalArgumentException("Environment variable DATABASE_ROLE is required for migration")
-    database.createSchema(DataSourceBuilder(database, config.database).build(), config.schema, role)
-      .timeout(Duration.ofSeconds(30))
-      .block()
   }
 
   internal fun start(config: Config): Running {
