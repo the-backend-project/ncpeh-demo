@@ -3,7 +3,7 @@
 # the four processes, from the jars that Maven built. They are tagged amd64, e.g. ncpeh-api:amd64, the defaults of the
 # stack configuration, so that they don't replace the images compose.yaml builds for the local platform. The identity
 # provider isn't built: the deployment pulls the image the backend project publishes. Run from the repository root after
-# `mvn package -DskipTests`. See "Deploying to Azure" in the README.
+# `mvn package -DskipTests`. See "Deploying to Azure" in README.en.md.
 #
 # On an arm64 machine, such as a Mac with Apple Silicon, the native images are built under emulation, which takes
 # long, the API's in particular. Building on an amd64 machine avoids that. NATIVE_IMAGE_OPTS=-Ob builds them faster,

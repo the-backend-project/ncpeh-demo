@@ -22,8 +22,8 @@ where they apply here. In particular:
   build, with their SHA-256 in `modules/apps/ncpeh/domain/pom.xml`.
 - After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`, and
   look at them before committing them.
-- Keep the README, `README.md`, and its Norwegian translation, `README.nb.md`, in line with the change, in the same
-  pull request.
+- Keep the README, `README.md`, in Norwegian, which GitHub shows first, and its English translation, `README.en.md`,
+  in line with the change, in the same pull request.
 
 <!-- BEGIN shared conventions: copied from the-backend-project/agents, change them there -->
 ## Git and GitHub
