@@ -4,14 +4,15 @@
 # is kept, so running it again only adds what is missing. Run from the repository root after `mvn package`, as it makes
 # the signing keys of the identity provider with its image, the stack's identityProviderImage or else the one of
 # compose.yaml, the signing key of the eID stub with its jar, the keys of ncp-se and of the API's client ncpeh-api with
-# bin/NcpClient.java and the libraries of the API, and the hashes of the clients' secrets with the deployment's jar. See "Deploying to Azure" in the README.
+# bin/NcpClient.java and the libraries of the API, and the hashes of the clients' secrets with the deployment's jar. See
+# "Deploying to Azure" in README.en.md.
 #
 #   bin/configure-azure.sh <stack> [region]
 #
 # The region defaults to swedencentral, where the deployment of deploy-azure has been tested.
 # A new stack's secrets are encrypted by the secrets provider in PULUMI_SECRETS_PROVIDER, if set, such as the key in
 # Key Vault that bin/bootstrap-github.sh of deploy-azure makes for the workflow
-# deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in the README.
+# deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in README.en.md.
 # The deployment needs curl besides, which calls the function apps running the migrate admin processes, so this checks
 # that it is there.
 set -e

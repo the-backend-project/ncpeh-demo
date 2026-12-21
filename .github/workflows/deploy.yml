@@ -4,7 +4,7 @@ name: Deploy
 # checks with bin/check-azure.sh that a summary is answered and its disclosure logged. The images are those release.yml
 # published for the release, pinned by digest, and the identity provider's the one of compose.yaml at the release's tag.
 # The stack's configuration, with its keys and secrets, is modules/tools/deploy/Pulumi.demo.yaml, and the GitHub
-# environment azure is set up by bin/bootstrap-github.sh of deploy-azure (see "Deploying a release" in the README).
+# environment azure is set up by bin/bootstrap-github.sh of deploy-azure (see "Deploying a release" in README.en.md).
 on:
   workflow_dispatch:
     inputs:
