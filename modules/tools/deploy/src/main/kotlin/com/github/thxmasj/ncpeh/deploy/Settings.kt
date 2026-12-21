@@ -54,7 +54,7 @@ internal data class Settings(
     /// The image of the identity provider that the release of the backend project of `backend.version` published, as
     /// in `compose.yaml` and `Pulumi.yaml`, pinned by the digest of its index, as a tag can be pushed again
     private const val IDENTITY_PROVIDER_IMAGE =
-      "ghcr.io/the-backend-project/identity-provider-api:0.6.0@sha256:ca75c3365952dd32f41cf635182dab7403831173d711c79441119d6c95433047"
+      "ghcr.io/the-backend-project/identity-provider-api:0.6.2@sha256:ff16bf4ce621e3b9b51b24c46f24f5d41370a27bdd5a71f0c55d69be64725744"
 
     /// The settings of the stack, with the defaults of `Pulumi.yaml` for those it doesn't have
     ///

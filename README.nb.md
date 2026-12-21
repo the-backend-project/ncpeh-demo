@@ -208,6 +208,10 @@ bin/start-kafka.sh   # Kafka på port 19092, for testene
 mvn verify
 ```
 
+Backend-bibliotekene er alle i `backend.version`, også dem Kafka-transporten bruker, `core`, `transport-inbox` og
+`transport-outbox`, som POM-en styrer, siden en release av transport-kafka kan være bygget med en eldre release av
+backend-prosjektet enn ncpeh-demo bruker.
+
 Tegn diagrammene på nytt med `bin/draw-diagrams.sh` etter å ha endret entitetstypene eller utrullingen til Azure.
 
 HAPI FHIR, som validerer sammendragene, har ingen reachability metadata for et native image, så domenemodulen har dem.
