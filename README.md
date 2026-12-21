@@ -485,7 +485,10 @@ and moves its apps into the virtual network.
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | The organisation of the doctors of the treatment app |
 | `deployerIp` | Looked up | Public IP address of the deploying machine, let through the firewall of the database |
 
-The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`.
+The keys and secrets, which `bin/configure-azure.sh` sets, are described in `Pulumi.yaml`. Pulumi requires every key `Pulumi.yaml` declares
+without a default, before it runs the program, so a setting of the table without a default, such as
+`databaseAutoPauseDelay`, isn't declared there. `ConfigurationTest` checks that `Pulumi.demo.yaml` sets every key
+`Pulumi.yaml` requires, which the tests under Pulumi's mocks don't.
 
 ### Costs
 
