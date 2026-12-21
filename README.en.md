@@ -665,14 +665,18 @@ calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
 
-`deploy.yml` has deployed release 0.1.2 to the stack `demo`, with the disclosures delivered over HTTP, and
+`deploy.yml` has deployed release 0.1.4 to the stack `demo`, with the disclosures delivered over HTTP, and
 `bin/check-azure.sh` passed in it. The deployed identity provider and API, in their native images, answered a summary to
 `ncp-se`, the API delivered the disclosure to the portal with an access token of the identity provider, and the portal
-showed it in the access log and its page. A doctor has also signed in at the treatment app, through the identity
-provider and the eID stub, and looked up a summary. The migrations of all four apps ran through the migrate function apps, the
-identity provider's while the paused database resumed, which took 52 s. The apps reached the database through its
-private endpoint, their Key Vault references, and each other's public URLs. What hasn't been tried yet, or may need
-attention:
+showed it in the access log and its page. It was the first deployment with deploy-azure 0.9, which made the server's own
+managed identity its Entra administrator: that replaced the server, and with it the database, so the stack's data
+started anew. The function apps provisioning the database of each app provisioned it, as the server administrator, in 2
+to 4 s each, the migrate function apps migrated the schemas, and `ncp-se` and `ncpeh-api` were registered again. Two of
+the four new provisioning function apps failed to take their packages at first, as their storage roles hadn't applied
+yet, and the run succeeded when run again. With 0.1.2, a doctor has also signed in at the treatment app, through the
+identity provider and the eID stub, and looked up a summary, and the identity provider's migration ran while the paused
+database resumed, which took 52 s. The apps reached the database through its private endpoint, their Key Vault
+references, and each other's public URLs. What hasn't been tried yet, or may need attention:
 
 - **Cold starts.** The check ran right after the deployment, while the apps were up. A summary asked for after a while
   without requests starts the treatment app, the API, whose first
@@ -691,12 +695,9 @@ attention:
   provider's does, trying again for up to 180 s in all, or `MIGRATE_TIMEOUT_SECONDS`, but haven't resumed one in Azure
   yet. A deployment that fails on them succeeds when run again, once the database is up.
 - **A new function app's storage role.** Uploading the deployment package of a function app that was just made may
-  fail with 403 while its role on its storage account applies, which a new run gets past (see
+  fail with 403 while its role on its storage account applies, as it did for two of the provisioning function apps in
+  the deployment of 0.1.4, which a new run gets past (see
   [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
-- **Provisioning in Azure.** Since deploy-azure 0.9.0, a function app of each app with a database provisions it, as the
-  server's own managed identity, which takes the place of the principal deploying as its Entra administrator at the
-  first deployment after, and the server's public endpoint is disabled. This hasn't run in Azure yet, neither in
-  deploy-azure nor here.
 - **The virtual network.** Nothing but the apps should reach the database: check that the server's public network access
   is disabled, and that it has no firewall rules. With all their outbound traffic going through the network, check too
   that the apps reach the Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
