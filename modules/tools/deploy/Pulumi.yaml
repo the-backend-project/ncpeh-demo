@@ -47,7 +47,11 @@ config:
   eidClientSecret:
     type: string
     secret: true
-    description: The secret the identity provider authenticates with at the eID stub
+    description: The secret the identity provider authenticates with at the eID stub, which the stub also derives the key of its codes from
+  eidSigningKey:
+    type: string
+    secret: true
+    description: The private RSA key, as a JWK, which the eID stub signs its ID tokens with on every instance, made by generate-key of its jar or image
   treatmentClientSecret:
     type: string
     secret: true

@@ -237,7 +237,10 @@ inn pasienter på samme måte. Identitetsleverandøren logger inn begge med en s
 legene i behandlingslandet og innbyggerne i Norge, pasientene i stubbene. Én stubb står for eID-ene i begge land, fordi
 identitetsleverandøren har én oppstrøms leverandør. Subjektet til en innbygger er fødselsnummeret, som
 identitetsleverandøren sender videre som subjektet i sitt eget ID-token; portalen viser bare loggen til det nummeret, og
-avviser et subjekt som ikke er et fødselsnummer, og behandlingsappen avviser et subjekt som er det.
+avviser et subjekt som ikke er et fødselsnummer, og behandlingsappen avviser et subjekt som er det. Stubben husker
+ingenting mellom forespørslene i en innlogging, så enhver av instansene dens, også en som startet underveis, kan fullføre
+den: en kode bærer det token-forespørselen sjekkes mot, kryptert med en nøkkel avledet av hemmeligheten til
+identitetsleverandøren hos stubben, og ID-tokenene signeres med en nøkkel hver instans får, `EID_SIGNING_KEY`.
 
 ## MyHealth@EU i dag
 
@@ -323,8 +326,8 @@ Prosessene som har en port, deler nettverket til tjenesten `sources`, så nettle
 de samme adressene, siden utstederen av tokenene og URL-en i et DPoP-bevis må være de samme for begge. `ncp-se`
 autentiserer seg med `private_key_jwt`, så den registreres gjennom `POST /clients` av jobben `register-clients`, siden
 importerte klienter bare autentiserer seg med hemmeligheter. Passordene og hemmelighetene i `compose.yaml` er bare for
-lokal bruk. Nøklene, signeringsnøkkelen til identitetsleverandøren og nøkkelen til `ncp-se`, genereres i `compose/` av
-`bin/generate-keys.sh`, og committes ikke.
+lokal bruk. Nøklene, signeringsnøklene til identitetsleverandøren og eID-stubben og nøkkelen til `ncp-se`, genereres i
+`compose/` av `bin/generate-keys.sh`, og committes ikke.
 
 Prosessene er native images, bygget med GraalVM. API-et tar lengst tid å bygge, minutter og rundt 12 GB minne, siden
 den kjørbare filen har med FHIR-modellen og pakkene til validatoren. For å bygge ett image uten Compose, gi
@@ -519,8 +522,8 @@ pulumi --cwd modules/tools/deploy --stack demo up
 taggen `amd64`. Imaget til identitetsleverandøren bygges ikke: utrullingen puller det i `compose.yaml` (se
 [Kjøring](#kjøring)). På en arm64-maskin, som en Mac med Apple Silicon, bygges de under emulering, noe som tar lang tid,
 særlig for API-et: å bygge på en amd64-maskin unngår det. `bin/configure-azure.sh` lager det `bin/generate-keys.sh`
-lager for Compose, signeringsnøklene til identitetsleverandøren og nøklene til `ncp-se` og `ncpeh-api`, og
-hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stubben, og til klientene `treatment` og
+lager for Compose, signeringsnøklene til identitetsleverandøren og eID-stubben og nøklene til `ncp-se` og `ncpeh-api`,
+og hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stubben, og til klientene `treatment` og
 `citizen-portal`, som identitetsleverandøren importerer med BCrypt-hashene deres. De tas vare på i konfigurasjonen til
 stacken, nøklene og hemmelighetene kryptert, og bare de som mangler, lages når det kjøres på nytt. Hver app får
 hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til.
@@ -628,9 +631,9 @@ trenge oppmerksomhet:
   identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
   pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
   databasen i gang, til prisen for beregningen.
-- **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
-  og lager en ny signeringsnøkkel når den starter, som identitetsleverandøren må hente på nytt etter at stubben har
-  skalert til null.
+- **eID-stubben på flere instanser.** Den husker ingenting, så function appen dens skalerer som de andre, og en
+  innlogging der forespørslene når ulike instanser, eller en som startet underveis, lykkes, slik testene viser med to
+  stubber i en prosess, men det er ikke sett i Azure ennå.
 - **Event Hubs**, med `disclosures` satt til `kafka`. API-et kobler seg til med SASL `PLAIN` over TLS og connection
   stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
   prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
@@ -652,7 +655,8 @@ trenge oppmerksomhet:
 - **Ikke MyHealth@EU slik det er i drift i dag.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
 - **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en er også en stubb: én, for
   helsepersonellet i behandlingslandet og innbyggerne i Norge, fordi identitetsleverandøren har én oppstrøms
-  leverandør, der hvert land ville hatt sin egen eID.
+  leverandør, der hvert land ville hatt sin egen eID. Siden stubben ikke husker noen kode, kan en kode løses inn mer
+  enn én gang innen de 60 sekundene den varer, noe en ekte eID må avvise.
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
 - **Et sammendrag rett etter starten er tregere**: validatoren varmes opp etter at API-et har begynt å lytte, noe som

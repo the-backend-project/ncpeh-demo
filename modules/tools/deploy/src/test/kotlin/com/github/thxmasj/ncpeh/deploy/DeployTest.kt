@@ -10,6 +10,7 @@ class DeployTest {
     "signingKeys" to """{"keys":[]}""",
     "bootstrapClientSecret" to "bootstrap-secret",
     "eidClientSecret" to "eid-secret",
+    "eidSigningKey" to "eid-key",
     "treatmentClientSecret" to "treatment-secret",
     "treatmentClientSecretHash" to "\$2a\$10\$treatment",
     "citizenPortalClientSecret" to "portal-secret",

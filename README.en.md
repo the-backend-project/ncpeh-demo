@@ -235,7 +235,10 @@ patients in the same way. The identity provider signs both in with a stub of an 
 doctors of the country of treatment and the citizens of Norway, the patients of the stubs. One stub stands in for the
 eIDs of both countries, as the identity provider has one upstream provider. The subject of a citizen is their national
 identity number, which the identity provider passes on as the subject of its own ID token; the portal shows the log of
-that number only, and refuses a subject that isn't one, and the treatment app refuses a subject that is one.
+that number only, and refuses a subject that isn't one, and the treatment app refuses a subject that is one. The stub
+keeps nothing between the requests of a sign-in, so that any of its instances, also one started in between, can finish
+it: a code carries what the token request is checked against, encrypted with a key derived from the secret of the
+identity provider at the stub, and the ID tokens are signed with a key every instance is given, `EID_SIGNING_KEY`.
 
 ## MyHealth@EU today
 
@@ -322,8 +325,8 @@ The processes that have a port share the network of the service `sources`, so th
 other at the same addresses, as the issuer of the tokens and the URL of a DPoP proof must be the same for both.
 `ncp-se` authenticates with `private_key_jwt`, so it is registered through `POST /clients` by the job
 `register-clients`, as imported clients authenticate with secrets only. The passwords and secrets in `compose.yaml` are
-for local use only. The keys, the identity provider's signing key and the key of `ncp-se`, are generated into `compose/`
-by `bin/generate-keys.sh`, and not committed.
+for local use only. The keys, the signing keys of the identity provider and of the eID stub and the key of `ncp-se`, are
+generated into `compose/` by `bin/generate-keys.sh`, and not committed.
 
 The processes are native images, built with GraalVM. The API takes longest to build, minutes and around 12 GB of
 memory, as its executable carries the FHIR model and packages of the validator. To build one image without Compose,
@@ -514,8 +517,8 @@ pulumi --cwd modules/tools/deploy --stack demo up
 tagged `amd64`. The identity provider's isn't built: the deployment pulls the one of `compose.yaml` (see
 [Running](#running)). On an arm64 machine, such as a Mac with Apple Silicon, they are built under emulation, which takes
 long, the API's in particular: building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what
-`bin/generate-keys.sh` makes for Compose, the signing keys of the identity provider and the keys of `ncp-se` and
-`ncpeh-api`, and the secrets: of the bootstrap client, of the identity provider at the eID stub, and of the clients
+`bin/generate-keys.sh` makes for Compose, the signing keys of the identity provider and of the eID stub and the keys of
+`ncp-se` and `ncpeh-api`, and the secrets: of the bootstrap client, of the identity provider at the eID stub, and of the clients
 `treatment` and `citizen-portal`, which the identity provider imports with their BCrypt hashes. They are kept in the
 stack's configuration, the keys and secrets encrypted, and only those missing are made when it is run again. Each app is
 given its secrets through a Key Vault of its own, which its app settings refer to.
@@ -623,9 +626,9 @@ attention:
   resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
   compute.
-- **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
-  most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
-  scaled to zero.
+- **The eID stub on several instances.** It keeps nothing, so its function app scales as the others, and a sign-in
+  whose requests reach different instances, or one started in between, succeeds, as the tests show with two stubs in a
+  process, but this hasn't been seen in Azure yet.
 - **Event Hubs**, with `disclosures` set to `kafka`. The API connects with SASL `PLAIN` over TLS and the connection
   string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
   hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
@@ -647,7 +650,8 @@ attention:
 - **Not MyHealth@EU as it runs today.** See [MyHealth@EU today](#myhealtheu-today).
 - **The national services are stubs**, with a handful of made-up patients, and the eID is a stub too: one, for the
   professionals of the country of treatment and the citizens of Norway alike, as the identity provider has one upstream
-  provider, where each country would have an eID of its own.
+  provider, where each country would have an eID of its own. As the stub remembers no code, a code can be redeemed
+  more than once within its 60 seconds, which a real eID must refuse.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
 - **A summary right after the start is slower**: the validator is warmed up after the API starts listening, which
