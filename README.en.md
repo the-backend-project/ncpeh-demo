@@ -48,9 +48,10 @@ You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i
   country and for what purpose, which national services answered, and what was disclosed, or why not. Personal data is
   masked where the trail doesn't need it, and refusals, failures and national services that don't answer are warnings
   for the operators.
-- **The doctor gets an answer even when a service fails.** The national services are asked with a short timeout. A
-  service that fails or is slow doesn't fail the lookup: the doctor gets what there is, and the summary says what
-  information is missing.
+- **The doctor gets an answer even when a service fails.** The national services, here stubs of the Population
+  Register (Folkeregisteret), the Summary Care Record (Kjernejournal) and the Patient's Medication List (Pasientens
+  legemiddelliste), are asked with a short timeout. A service that fails or is slow doesn't fail the lookup: the
+  doctor gets what there is, and the summary says what information is missing.
 - **Only the holder of the key may ask.** The contact point of another country authenticates with a client assertion
   signed with its own key, and gets an access token bound to that key with DPoP, as [HelseID][helseid] requires of its
   clients. A token that leaks can't be used without the key, and the country asking is the one the token says, not the
@@ -63,11 +64,15 @@ The rest of this README is for developers: how the demo is built, run and deploy
 
 ## How it is built
 
-The demo is written in Kotlin on the libraries of [The Backend Project](https://the-backend-project.github.io/backend/),
-with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
+The demo is written in Kotlin, for Java 25, on the libraries of [The Backend
+Project](https://the-backend-project.github.io/backend/), with the
+[HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/), the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/) and the Kafka transport of
 [transport-kafka](https://github.com/the-backend-project/transport-kafka):
 
+- The API is a FHIR R4 API: the operation `$summary` answers with a `Bundle` of type `document`, or an
+  `OperationOutcome`, and `GET /metadata` with a `CapabilityStatement` (see [Endpoints](#endpoints)). The summary is
+  built and validated with [HAPI FHIR](https://hapifhir.io), a Java library.
 - The audit trail is the event log. Each lookup is an entity, whose events say what happened, and refusals, failures
   and unavailable national services are Warning events, for the operators' dashboards.
 - The national services are asked by at-most-once outbox requests.
@@ -90,8 +95,8 @@ modules/apps/
                 of the summaries, a library without a main class
     api/        ncpeh-api: the FHIR API of the contact point, and the migration of its schema
     database/   the SQL that sets up the local database, which compose.yaml runs
-  sources/      ncpeh-sources: stubs of the national services, the population register, the core health record and
-                the medication list, and of the eID which professionals and patients sign in with
+  sources/      ncpeh-sources: stubs of the national services, the Population Register, the Summary Care Record and
+                the Patient's Medication List, and of the eID which professionals and patients sign in with
   portal/       ncpeh-portal: the access logs of a citizen portal, kept from the disclosures of the API, which patients
                 sign in to
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
@@ -228,7 +233,9 @@ project](https://the-backend-project.github.io/backend/identity-provider/). Each
 client assertion signed with its own key, and gets an access token bound by DPoP to that key, with its country in the
 claim `country`. The API verifies the token against the identity provider's keys and the DPoP proof of each request, so
 a token that leaks can't be used without the key. The country the policy checks is the one in the token, not one the
-request says. These are the mechanisms [HelseID][helseid] requires of its clients in the Norwegian health sector.
+request says. These are the mechanisms [HelseID][helseid] requires of its clients in the Norwegian health sector. The
+standards are OAuth 2.0 with client assertions by [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) and DPoP by
+[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449), and OpenID Connect for the sign-ins below.
 
 The treatment app signs professionals in with OpenID Connect at the identity provider, and the citizen portal signs
 patients in the same way. The identity provider signs both in with a stub of an eID, in `sources`, which lists the
@@ -239,6 +246,24 @@ that number only, and refuses a subject that isn't one, and the treatment app re
 keeps nothing between the requests of a sign-in, so that any of its instances, also one started in between, can finish
 it: a code carries what the token request is checked against, encrypted with a key derived from the secret of the
 identity provider at the stub, and the ID tokens are signed with a key every instance is given, `EID_SIGNING_KEY`.
+
+Beyond the tokens, the demo answers several of the risks of the [OWASP Top 10](https://owasp.org/Top10/):
+
+- **Access control.** The country the policy checks is the one in the token. The portal shows a patient only the log
+  of the national identity number in the ID token, and the treatment app refuses a citizen.
+- **Injection and XSS.** The narratives of a summary come from another country's contact point and are shown in the
+  doctor's browser, so the treatment app doesn't trust them: it parses them as XML, refuses a DTD, and rebuilds them of
+  their text, escaped, and a few elements without attributes, rather than filtering them. Its pages have a Content
+  Security Policy without script. The portal escapes what it shows.
+- **Logging and monitoring.** Every lookup leaves an audit trail in the event log, with personal data masked where the
+  trail doesn't need it, and refusals and failures as Warning events for the operators. A request sent again with the
+  same `X-Request-Id` gets the same answer, without another disclosure.
+- **Software integrity.** Maven checks every dependency and plugin against the checksums in
+  `.mvn/checksums/checksums.sha256`, and CI fails on one that is missing. The FHIR packages the validator loads are
+  downloaded with their SHA-256 in the POM.
+- **Secrets and network.** The keys are generated locally and not committed. On Azure, the apps read their secrets
+  from Key Vault, the stack's secrets are encrypted with a key there, and the apps reach the database through a
+  private endpoint in the virtual network.
 
 ## MyHealth@EU today
 
@@ -344,6 +369,35 @@ CI builds each image in a job of its own, in quick build mode (`-Ob`), and a las
 with `bin/check-compose.sh`. The jars are byte for byte the same from one build to the next, as the POM sets
 `project.build.outputTimestamp`, so an image is kept in the GitHub Actions cache under a hash of its `Dockerfile`, its
 jars and the options of `native-image`, and is only built again when one of them changes.
+
+## Testing
+
+`mvn verify` tests against a real SQL Server and a real Kafka broker, not mocks of them, and CI runs it for every pull
+request, with the same scripts that start them locally. The tests are at several levels:
+
+| What | Tests |
+|---|---|
+| A whole summary request, through the API, with the stubs of the national services and tokens the test issues itself: whole, partial, refused and invalid summaries, a service that fails or is too slow, a request sent again, tokens without DPoP, a scope or a country, and the disclosure published to Kafka | `NcpehTest` |
+| The delivery of a disclosure to the portal over HTTP, with an access token from `private_key_jwt`, again until the portal takes it | `NcpehPortalTest` |
+| The assembly and transcoding of the summary of each patient of the stubs, and the validation against the profiles of European Patient Summary, also of HL7 Europe's example | `AssemblerTest`, `SummaryValidatorTest`, `PackageValidationSupportTest` |
+| The stubs: the patients, the services that fail or answer too late, and the sign-in with the eID stub by the authorization code flow with PKCE, also across two instances | `SourcesTest` |
+| The treatment app and the citizen portal: sign-in, sessions and sign-out, who is refused, the sanitizing of the narratives, and the access log, kept in order and once for each disclosure, from Kafka, from the Kafka trigger of Azure Functions and over HTTP | `TreatmentTest`, `PagesTest`, `PortalTest`, `PortalFunctionsTest`, `PortalHttpTest` |
+| The deployment to Azure, under Pulumi's mocks: what each app gets, the network, the database and the configuration of the stack `demo` | `DeployTest`, `AppsTest`, `ConfigurationTest` |
+
+Two checks run the whole chain, with the native images and the backend project's identity provider:
+`bin/check-compose.sh` in Compose, which CI runs for every pull request (see [Running](#running)), and
+`bin/check-azure.sh` in the stack on Azure, without which every deployment from `deploy.yml` fails (see [Deploying a
+release](#deploying-a-release)). Both ask for a summary as `ncp-se`, and see the disclosure in the patient's access
+log, in the page the patient signs in to with the eID stub. `bin/check-compose.sh` also signs in as a doctor to the
+treatment app and looks a summary up.
+
+## Way of working
+
+The work is split into issues on the [project board](https://github.com/orgs/the-backend-project/projects/1), and each
+issue is solved in a branch and a pull request of its own, which closes it. `main` only takes changes through pull
+requests, after review, and once the build and the tests above have passed. The README is kept in step with the code
+in the same pull request, in Norwegian and English. A release is made from `main` (see [Releasing](#releasing)), and
+deployed by a workflow that checks that it answers.
 
 ## Releasing
 
