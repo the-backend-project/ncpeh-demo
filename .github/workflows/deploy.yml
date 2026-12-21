@@ -48,7 +48,7 @@ jobs:
 
   deploy:
     needs: images
-    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@main
+    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@issue-41-pulumi-azure-cli-login
     permissions:
       contents: read
       id-token: write
