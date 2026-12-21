@@ -4,6 +4,10 @@
 #   mvn package -pl :ncpeh-deploy -am -DskipTests
 #
 # and configure a stack with bin/configure-azure.sh, which makes the keys and secrets below.
+#
+# Pulumi requires every key declared below without a default, so a setting the program takes only when given, such as
+# databaseAutoPauseDelay, isn't declared: the settings are all in the table of "Deploying to Azure" in the README.
+# ConfigurationTest checks that Pulumi.demo.yaml sets every key required here.
 
 name: ncpeh
 description: ncpeh-demo on Azure Functions, with the identity provider of the backend project
@@ -80,9 +84,6 @@ config:
     type: integer
     default: 4096
     description: Memory in MB of each instance of the API, 512, 2048 or 4096. Loading the validator allocates heavily.
-  databaseAutoPauseDelay:
-    type: integer
-    description: Minutes without connections before the database pauses, at least 15, or -1 to never pause, or unset for Azure's default, 60. Not for a free database (databaseUseFreeLimit), whose delay Azure fixes at 60, and which deploy-azure refuses it for.
   databaseUseFreeLimit:
     type: boolean
     default: true

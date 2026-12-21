@@ -488,7 +488,10 @@ det virtuelle nettverket.
 | `professionalOrganisation` | `Karolinska University Hospital (demo)` | Organisasjonen til legene i behandlingsappen |
 | `deployerIp` | Slås opp | Offentlig IP-adresse til maskinen som ruller ut, sluppet gjennom brannmuren til databasen |
 
-Nøklene og hemmelighetene, som `bin/configure-azure.sh` setter, er beskrevet i `Pulumi.yaml`.
+Nøklene og hemmelighetene, som `bin/configure-azure.sh` setter, er beskrevet i `Pulumi.yaml`. Pulumi krever hver nøkkel som `Pulumi.yaml`
+deklarerer uten standardverdi, før programmet kjøres, så en innstilling i tabellen uten standardverdi, som
+`databaseAutoPauseDelay`, er ikke deklarert der. `ConfigurationTest` sjekker at `Pulumi.demo.yaml` setter hver nøkkel
+`Pulumi.yaml` krever, noe testene under Pulumis mocks ikke gjør.
 
 ### Kostnader
 
