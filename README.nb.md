@@ -415,7 +415,11 @@ repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp é
    deploy-azure for dette repositoriet og GitHub-miljøet `azure`. Det lager Pulumi-backenden i Azure Blob Storage,
    Key Vault-nøkkelen som krypterer stackens hemmeligheter, og en service principal som miljøet logger inn som med
    OpenID Connect. Det setter også miljøets variabler. Vurder påkrevde godkjennere på miljøet, siden en kjøring ruller
-   ut med en gang.
+   ut med en gang. Skriptet registrerer bare ressursleverandørene det trenger selv, så registrer de andre først, de som
+   [Requirements](https://github.com/the-backend-project/deploy-azure#requirements) i deploy-azure lister, og
+   `Microsoft.AlertsManagement` (se
+   [deploy-azure#51](https://github.com/the-backend-project/deploy-azure/issues/51)): uten `Microsoft.Network` får den
+   første utrullingen tidsavbrudd når den lager nettverket.
 2. Den som kjørte det, og som har tilgang til tilstanden og nøkkelen, lager stackens konfigurasjon med dem, logget inn
    med `az login`, etter `mvn package -DskipTests`, og sjekker den inn:
 
@@ -516,8 +520,7 @@ nettverket og integrasjonen av function appene med det koster ingenting. Se
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations) i deploy-azure.
 
 Hva det koster, anslått fra listeprisene for betaling etter bruk i `swedencentral` i desember 2026, i amerikanske
-dollar, med standardverdiene i konfigurasjonen til stacken, siden den ikke har kjørt i Azure ennå (se
-[Ikke prøvd ennå](#ikke-prøvd-ennå)):
+dollar, med standardverdiene i konfigurasjonen til stacken, ennå ikke sjekket mot en faktura:
 
 | Hva | Plan eller nivå | Pris | Per måned |
 |---|---|---|---|
@@ -550,9 +553,16 @@ $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagr
 
 ### Ikke prøvd ennå
 
-Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deploy.yml`. Dette kan trenge oppmerksomhet når den gjør det:
+`deploy.yml` har rullet ut release 0.1.2 til stacken `demo`, med utleveringene levert over HTTP, og
+`bin/check-azure.sh` passerte i den. Identitetsleverandøren og API-et, i sine native images, svarte på et sammendrag til
+`ncp-se`, API-et leverte utleveringen til portalen med et tilgangstoken fra identitetsleverandøren, og portalen viste
+den i innsynsloggen og på siden sin. Migreringene til alle de fire appene kjørte gjennom migrate-function appene,
+identitetsleverandørens mens den pausede databasen våknet, noe som tok 52 s. Appene nådde databasen gjennom det private
+endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hverandre. Dette er ikke prøvd ennå, eller kan
+trenge oppmerksomhet:
 
-- **Kaldstarter.** Et sammendrag som etterspørres etter en stund uten forespørsler, starter behandlingsappen, API-et,
+- **Kaldstarter.** Sjekken kjørte rett etter utrullingen, mens appene var oppe. Et sammendrag som etterspørres etter en
+  stund uten forespørsler, starter behandlingsappen, API-et,
   der det første sammendraget venter noen sekunder mens profilene parses (se [Begrensninger](#begrensninger)), og
   identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
   pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
@@ -560,21 +570,20 @@ Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deplo
 - **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
   og lager en ny signeringsnøkkel når den starter, som identitetsleverandøren må hente på nytt etter at stubben har
   skalert til null.
-- **Levering av utleveringene over HTTP.** HTTP-klienten til API-et og tilgangstokenene som `ncpeh-api` er testet på
-  JVM-en, mot en portal og et token-endepunkt testen har selv, og `PUT /disclosures/{request}` i portalen mot tokener
-  testen har selv, men ingen av dem har kjørt i native imaget til API-et, eller mot identitetsleverandøren.
 - **Event Hubs**, med `disclosures` satt til `kafka`. API-et kobler seg til med SASL `PLAIN` over TLS og connection
   stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
   prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
   portalen er testet med kall skrevet slik verten skriver dem, også i native imaget.
-- **Migrate-function appene.** deploy-azure kjører hver migrate-adminprosess i en egen function app, som maskinen som
-  ruller ut, kaller med `curl`, og som må bli ferdig innen sine 200 sekunder. Sjekk at migreringene til alle de fire
-  appene kjører gjennom dem ved første utrulling, og igjen med databasen pauset, som den vekker.
-- **Det virtuelle nettverket.** Appene skal nå databasen gjennom det private endepunktet, som den private DNS-sonen
-  oversetter navnet til i nettverket, og ingenting annet i Azure skal nå den: sjekk at serveren ikke har noen
-  brannmurregel for Azure-tjenester, og at appene kobler seg til. Med all utgående trafikk gjennom nettverket, sjekk
-  også at de fortsatt når Key Vault-referansene sine, lagringskontoene sine, de offentlige URL-ene til hverandre,
-  Event Hubs-navnerommet med `disclosures` satt til `kafka`, og internett.
+- **Migreringene til API-et, behandlingsappen og portalen** gir opp etter 30 s, noe en database som våkner kan bruke
+  lenger enn, mens identitetsleverandørens venter på den i opptil 180 s (se
+  [#51](https://github.com/the-backend-project/ncpeh-demo/issues/51)). En utrulling som feiler på dem, lykkes når den
+  kjøres igjen, når databasen er oppe.
+- **Lagringsrollen til en ny function app.** Opplastingen av utrullingspakken til en function app som nettopp er
+  opprettet, kan feile med 403 mens rollen dens på lagringskontoen trer i kraft, noe en ny kjøring kommer forbi (se
+  [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
+- **Det virtuelle nettverket.** Ingenting annet enn appene skal nå databasen: sjekk at serveren ikke har noen
+  brannmurregel for Azure-tjenester. Med all utgående trafikk gjennom nettverket, sjekk også at appene når Event
+  Hubs-navnerommet med `disclosures` satt til `kafka`, og internett utenfor Azure.
 - **`ncp-se` og `ncpeh-api` registreres én gang.** Nye nøkler i konfigurasjonen til stacken tas ikke i bruk, siden
   klient-id-ene allerede er tatt. Slett stacken for å endre dem.
 
@@ -592,5 +601,5 @@ Utrullingen har ikke kjørt i Azure ennå, verken fra en maskin eller fra `deplo
   Azure Functions.
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
-- **Ikke prøvd i Azure ennå**: utrullingen til Azure Functions, med HTTP, eller Event Hubs, i stedet for Kafka, er
-  skrevet og testet lokalt, men ikke kjørt i Azure (se [Ikke prøvd ennå](#ikke-prøvd-ennå)).
+- **Delvis prøvd i Azure**: utrullingen til Azure Functions kjører fra `deploy.yml`, med utleveringene levert over
+  HTTP, men ikke med Event Hubs i stedet for Kafka, og ikke fra en kaldstart (se [Ikke prøvd ennå](#ikke-prøvd-ennå)).
