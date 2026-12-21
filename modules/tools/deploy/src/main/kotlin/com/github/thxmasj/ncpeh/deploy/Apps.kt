@@ -54,14 +54,14 @@ internal class Apps(
     val portal: Output<String>,
   )
 
-  /// The stubs of the national services, and of the eID of the doctors and the citizens, which keep nothing. The eID's
-  /// codes are kept in memory, so a code must be redeemed on the instance which issued it: there is one at most.
+  /// The stubs of the national services, and of the eID of the doctors and the citizens, which keep nothing, so that
+  /// any instance can redeem a code another issued: the eID's codes are encrypted with a key derived from its client's
+  /// secret, and its ID tokens signed with the key every instance is given.
   val sources: FunctionsAppArgs = functionsAppArgs(settings.images.sources)
     .environment(environment()
       .variables(mapOf("EID_CLIENT_ID" to "idp"))
       .outputs(mapOf("EID_ISSUER" to urls.sources.applyValue { "$it/eid" }))
-      .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret)))
-    .scale(scale().maximumInstanceCount(1))
+      .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret, "EID_SIGNING_KEY" to settings.eidSigningKey)))
     .alerts(alerts(settings))
     .virtualNetworkId(virtualNetworkId)
     .build()

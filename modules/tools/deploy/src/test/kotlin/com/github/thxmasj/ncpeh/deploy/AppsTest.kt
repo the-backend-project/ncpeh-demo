@@ -2,6 +2,7 @@ package com.github.thxmasj.ncpeh.deploy
 
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsAppArgs
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Scale.scale
 import com.github.thxmasj.backend.deploy.FunctionsAppName
 import com.github.thxmasj.backend.deploy.SqlDatabaseArgs.sqlDatabaseArgs
 import com.google.gson.JsonParser
@@ -33,6 +34,7 @@ class AppsTest {
     signingKeys = Output.of("""{"keys":[]}"""),
     bootstrapClientSecret = Output.of("bootstrap-secret"),
     eidClientSecret = Output.of("eid-secret"),
+    eidSigningKey = Output.of("eid-key"),
     treatmentClientSecret = Output.of("treatment-secret"),
     treatmentClientSecretHash = "\$2a\$10\$treatment",
     citizenPortalClientSecret = Output.of("portal-secret"),
@@ -123,14 +125,16 @@ class AppsTest {
   }
 
   @Test
-  fun `the stubs have no database, one instance, and are the eID's issuer`() {
+  fun `the stubs have no database, scale as deploy-azure's default, and are the eID's issuer`() {
     val sources = args.getValue("sources:amd64")
     assertThat(sources.database()).isNull()
-    assertThat(sources.scale().maximumInstanceCount()).isEqualTo(1)
+    // The eID keeps nothing, so it isn't held to one instance
+    assertThat(sources.scale()).isEqualTo(scale().build())
     assertThat(environments["sources:amd64"]).isEqualTo(mapOf(
       "EID_ISSUER" to "${url("ncpeh-sources")}/eid",
       "EID_CLIENT_ID" to "idp",
       "EID_CLIENT_SECRET" to "eid-secret",
+      "EID_SIGNING_KEY" to "eid-key",
     ))
   }
 
