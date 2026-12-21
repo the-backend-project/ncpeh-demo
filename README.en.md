@@ -51,6 +51,10 @@ You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i
 - **The doctor gets an answer even when a service fails.** The national services are asked with a short timeout. A
   service that fails or is slow doesn't fail the lookup: the doctor gets what there is, and the summary says what
   information is missing.
+- **Only the holder of the key may ask.** The contact point of another country authenticates with a client assertion
+  signed with its own key, and gets an access token bound to that key with DPoP, as [HelseID][helseid] requires of its
+  clients. A token that leaks can't be used without the key, and the country asking is the one the token says, not the
+  one the request claims. Doctors and patients sign in with the eID (see [Security](#security)).
 - **The patient sees who looked**, as Article 9 of the EHDS Regulation entitles them to. Every disclosure goes into an
   access log in a citizen portal, where the patient signs in with the eID and sees who looked at the summary, from where
   and why.
@@ -219,12 +223,12 @@ The answers:
 
 ## Security
 
-The contact points of other countries are clients of the
-[identity provider of the backend project](https://the-backend-project.github.io/backend/identity-provider/). Each
-authenticates with `private_key_jwt`, a client assertion signed with its own key, and gets an access token bound by
-DPoP to that key, with its country in the claim `country`. The API verifies the token against the identity provider's
-keys and the DPoP proof of each request, so a token that leaks can't be used without the key. The country the policy
-checks is the one in the token, not one the request says.
+The contact points of other countries are clients of the [identity provider of the backend
+project](https://the-backend-project.github.io/backend/identity-provider/). Each authenticates with `private_key_jwt`, a
+client assertion signed with its own key, and gets an access token bound by DPoP to that key, with its country in the
+claim `country`. The API verifies the token against the identity provider's keys and the DPoP proof of each request, so
+a token that leaks can't be used without the key. The country the policy checks is the one in the token, not one the
+request says. These are the mechanisms [HelseID][helseid] requires of its clients in the Norwegian health sector.
 
 The treatment app signs professionals in with OpenID Connect at the identity provider, and the citizen portal signs
 patients in the same way. The identity provider signs both in with a stub of an eID, in `sources`, which lists the
@@ -656,3 +660,4 @@ attention:
 - **Partly tried in Azure**: the deployment to Azure Functions runs from `deploy.yml`, with the disclosures delivered
   over HTTP, but not with Event Hubs in place of Kafka, nor from a cold start (see [Not tried yet](#not-tried-yet)).
 
+[helseid]: https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/sikkerhetskrav_enmd

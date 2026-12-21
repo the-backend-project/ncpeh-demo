@@ -53,6 +53,10 @@ Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195
 - **Legen får svar selv om en tjeneste svikter.** De nasjonale tjenestene spørres med kort tidsavbrudd. En tjeneste
   som feiler eller er treg, får ikke oppslaget til å feile: legen får det som finnes, og sammendraget sier hvilke
   opplysninger som mangler.
+- **Bare den som har nøkkelen, får spørre.** Kontaktpunktet i et annet land autentiserer seg med en client assertion
+  signert med sin egen nøkkel, og får et tilgangstoken bundet til den nøkkelen med DPoP, slik [HelseID][helseid] krever
+  av klientene sine. Et token som lekker, kan ikke brukes uten nøkkelen, og landet som spør, er det tokenet sier, ikke
+  det forespørselen oppgir. Leger og pasienter logger inn med eID (se [Sikkerhet](#sikkerhet)).
 - **Pasienten ser hvem som har sett**, som artikkel 9 i EHDS-forordningen gir dem rett til. Hver utlevering føres i en
   innsynslogg i en innbyggerportal, der pasienten logger inn med eID og ser hvem som så sammendraget, fra hvor og
   hvorfor.
@@ -220,12 +224,13 @@ Svarene:
 
 ## Sikkerhet
 
-Kontaktpunktene i andre land er klienter av
-[identitetsleverandøren i backend-prosjektet](https://the-backend-project.github.io/backend/identity-provider/). Hvert
-autentiserer seg med `private_key_jwt`, en client assertion signert med sin egen nøkkel, og får et tilgangstoken bundet
-til den nøkkelen med DPoP, med landet i claimet `country`. API-et verifiserer tokenet mot nøklene til
-identitetsleverandøren, og DPoP-beviset i hver forespørsel, så et token som lekker, kan ikke brukes uten nøkkelen.
-Landet policyen sjekker, er det i tokenet, ikke et forespørselen oppgir.
+Kontaktpunktene i andre land er klienter av [identitetsleverandøren i
+backend-prosjektet](https://the-backend-project.github.io/backend/identity-provider/). Hvert autentiserer seg med
+`private_key_jwt`, en client assertion signert med sin egen nøkkel, og får et tilgangstoken bundet til den nøkkelen med
+DPoP, med landet i claimet `country`. API-et verifiserer tokenet mot nøklene til identitetsleverandøren, og DPoP-beviset
+i hver forespørsel, så et token som lekker, kan ikke brukes uten nøkkelen. Landet policyen sjekker, er det i tokenet,
+ikke et forespørselen oppgir. Det er de samme mekanismene som [HelseID][helseid] krever av klientene sine i den norske
+helsesektoren.
 
 Behandlingsappen logger inn helsepersonell med OpenID Connect hos identitetsleverandøren, og innbyggerportalen logger
 inn pasienter på samme måte. Identitetsleverandøren logger inn begge med en stubb av en eID, i `sources`, som viser
@@ -659,3 +664,5 @@ trenge oppmerksomhet:
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
 - **Delvis prøvd i Azure**: utrullingen til Azure Functions kjører fra `deploy.yml`, med utleveringene levert over
   HTTP, men ikke med Event Hubs i stedet for Kafka, og ikke fra en kaldstart (se [Ikke prøvd ennå](#ikke-prøvd-ennå)).
+
+[helseid]: https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/sikkerhetskrav_enmd
