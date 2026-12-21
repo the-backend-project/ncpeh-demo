@@ -2,19 +2,26 @@
 
 [Read in English](README.en.md)
 
-**Hva det er:** en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge, som pasientenes hjemland (country
-of affiliation): det deler Patient Summary for norske pasienter med helsepersonell i andre land i
-[MyHealth@EU](https://health.ec.europa.eu/ehealth-digital-health-and-care/electronic-cross-border-health-services_en),
-som [FHIR R4](https://hl7.org/fhir/R4/)-dokumenter etter profilene i
-[European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/). Det viser hva
-[The Backend Project](https://the-backend-project.github.io/backend/) kan: hendelsesloggen som revisjonsspor,
-HTTP-inboxen og -outboxen, Kafka-transporten, identitetsleverandøren med DPoP-bundne tokener, native images, og
-utrulling til Azure Functions.
+**Hva det er:** en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge, som pasientenes hjemland (country of
+affiliation), slik [det europeiske
+helsedataområdet](https://health.ec.europa.eu/ehealth-digital-health-and-care/european-health-data-space-regulation-ehds_en)
+(EHDS) skal gjøre det. Etter EHDS-forordningen, [forordning (EU)
+2025/327](https://eur-lex.europa.eu/eli/reg/2025/327/oj/eng), utveksler kontaktpunktene Patient Summary for pasientene
+sine gjennom
+[MyHealth@EU](https://health.ec.europa.eu/ehealth-digital-health-and-care/electronic-cross-border-health-services_en)
+fra 26. mars 2029, i det europeiske utvekslingsformatet for elektroniske pasientjournaler (artikkel 15), og hver pasient
+har rett til å se hvem som har hatt tilgang til opplysningene deres (artikkel 9). Demoen deler Patient Summary for
+norske pasienter med helsepersonell i andre land som [FHIR R4](https://hl7.org/fhir/R4/)-dokumenter etter HL7 Europes
+profiler i [European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/), laget for det formatet, og viser hver
+pasient hvem som har sett deres. Det viser hva [The Backend Project](https://the-backend-project.github.io/backend/)
+kan: hendelsesloggen som revisjonsspor, HTTP-inboxen og -outboxen, Kafka-transporten, identitetsleverandøren med
+DPoP-bundne tokener, native images, og utrulling til Azure Functions.
 
-**Hva det ikke er:** Norges kontaktpunkt, eller koblet til MyHealth@EU. De nasjonale tjenestene og eID-en er stubber med
-oppdiktede pasienter, og demoen skiller seg fra den virkelige infrastrukturen, som utveksler CDA-dokumenter over IHE
-XCPD og XCA, med SAML-assertions og sertifikater fra eHDSI-PKI-en. Se [MyHealth@EU i dag](#myhealtheu-i-dag) for hvordan
-den skiller seg, og [Begrensninger](#begrensninger) for hva som er utelatt.
+> **Ikke det som er i drift i dag.** MyHealth@EU slik det er i drift i dag, etter pasientrettighetsdirektivet, [direktiv
+> 2011/24/EU](https://eur-lex.europa.eu/eli/dir/2011/24/oj/eng), utveksler CDA-dokumenter over IHE XCPD og XCA, med
+> SAML-assertions og sertifikater fra eHDSI-PKI-en (se [MyHealth@EU i dag](#myhealtheu-i-dag)). Demoen er heller ikke
+> Norges kontaktpunkt, eller koblet til MyHealth@EU: de nasjonale tjenestene og eID-en er stubber med oppdiktede
+> pasienter (se [Begrensninger](#begrensninger)).
 
 **Prøv den** som lege i Sverige, på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
 <http://localhost:8083> i [Compose](#kjøring):
@@ -22,9 +29,9 @@ den skiller seg, og [Begrensninger](#begrensninger) for hva som er utelatt.
 1. **Sign in**, og velg en av de oppdiktede legene i den svenske eID-stubben. Det er ikke noe passord.
 2. Slå opp **14835840264**, Ingrid Haugen, for hele sammendraget hennes. [De andre pasientene](#kjøring) gir et
    delvis sammendrag, et avslag eller et ugyldig sammendrag.
-3. Se pasientens side: skriv inn samme nummer i innsynsloggen i innbyggerportalen, på
-   <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, som viser hvem som så, fra
-   hvor og hvorfor.
+3. Se pasientens side: åpne innsynsloggen i innbyggerportalen, på
+   <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, og logg inn i eID-stubben
+   som Ingrid Haugen. Loggen hennes viser hvem som så, fra hvor og hvorfor.
 
 I Azure skalerer appene til null og databasen pauser, så den første forespørselen etter en stund kan ta et minutt.
 URL-ene er de til stacken `demo`, som [`deploy.yml`](#utrulling-av-en-release) ruller ut hver release til.
@@ -42,11 +49,10 @@ Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
 - **En lege i utlandet venter.** De nasjonale tjenestene spørres med outbox-forespørsler som sendes høyst én gang, med
   kort tidsavbrudd. En tjeneste som feiler eller er treg, får ikke sammendraget til å feile: seksjonene sier at
   opplysningene ikke er tilgjengelige.
-- **Pasienten ser hvem som har sett.** Hver utlevering publiseres til Kafka av Kafka-outboxen, og en innbyggerportal
-  konsumerer dem med Kafka-inboxen til en innsynslogg for hver pasient, som den viser pasienten, innlogget med eID,
-  på en side. I Azure leverer API-et
-  dem i stedet til portalen over HTTP, med HTTP-outboxen, slik at utrullingen slipper en Kafka-broker (se
-  [Utleveringer](#utleveringer)).
+- **Pasienten ser hvem som har sett**, som artikkel 9 i EHDS-forordningen gir dem rett til. Hver utlevering publiseres
+  til Kafka av Kafka-outboxen, og en innbyggerportal konsumerer dem med Kafka-inboxen til en innsynslogg for hver
+  pasient, som den viser pasienten, innlogget med eID, på en side. I Azure leverer API-et dem i stedet til portalen over
+  HTTP, med HTTP-outboxen, slik at utrullingen slipper en Kafka-broker (se [Utleveringer](#utleveringer)).
 
 ## Moduler
 
@@ -211,7 +217,8 @@ avviser et subjekt som ikke er et fødselsnummer, og behandlingsappen avviser et
 
 ## MyHealth@EU i dag
 
-Det virkelige MyHealth@EU virker annerledes, og demoen forenkler det:
+MyHealth@EU slik det er i drift i dag, etter [direktiv 2011/24/EU](https://eur-lex.europa.eu/eli/dir/2011/24/oj/eng),
+virker annerledes, og demoen forenkler det:
 
 - **CDA, ikke FHIR.** Kontaktpunktene utveksler i dag Patient Summary som HL7 CDA-dokumenter, funnet med IHE-profilene
   XCPD (patient discovery) og XCA (document query and retrieve) over SOAP. FHIR er det European Health Data Space
@@ -618,7 +625,7 @@ trenge oppmerksomhet:
 
 ## Begrensninger
 
-- **Ikke MyHealth@EU.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
+- **Ikke MyHealth@EU slik det er i drift i dag.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
 - **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en er også en stubb: én, for
   helsepersonellet i behandlingslandet og innbyggerne i Norge, fordi identitetsleverandøren har én oppstrøms
   leverandør, der hvert land ville hatt sin egen eID.
