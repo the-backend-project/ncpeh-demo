@@ -19,8 +19,9 @@ import com.pulumi.core.Output
 ///
 /// @param urls       the URLs of the apps, known before they are deployed
 /// @param databaseId the resource id of the database the apps with a database share, each in a schema of its own
-/// @param virtualNetworkId the resource id of the virtual network the function apps, and those of the migrate admin
-///                   processes, are integrated with, in which the database has its private endpoint
+/// @param virtualNetworkId the resource id of the virtual network the function apps, and those provisioning the
+///                   database and running the migrate admin processes, are integrated with, in which the database has
+///                   its private endpoint
 /// @param disclosures how the disclosures go from the API to the portal
 internal class Apps(
   urls: Urls,

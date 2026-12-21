@@ -113,4 +113,4 @@ config:
   deployerIp:
     type: string
     default: ""
-    description: Public IP address of the deploying machine, let through the database's firewall. Looked up by default.
+    description: Public IP address of the deploying machine, the only one let through to the function apps provisioning the database and running the migrate admin processes. Looked up by default.
