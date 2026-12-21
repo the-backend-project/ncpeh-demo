@@ -10,10 +10,14 @@ import com.pulumi.core.TypeShape
 ///
 /// @param images                  the images of the apps, for `linux/amd64`: local, or in a registry, which the deployment
 ///                                pulls them from
+/// @param eidSigningKey           the private RSA key, as a JWK, which the eID stub signs its ID tokens with on every
+///                                instance
 /// @param ncpJwks                 the public JWK set of ncp-se, the contact point of Sweden
 /// @param treatmentClientSecretHash the BCrypt hash of the secret of the client the treatment app signs doctors in as,
 ///                                which the identity provider imports
-/// @param citizenPortalClientSecretHash the BCrypt hash of the secret of the client which looks up the access logs
+/// @param citizenPortalClientSecret the secret of the client the citizen portal signs patients in and looks up the
+///                                access logs as
+/// @param citizenPortalClientSecretHash its BCrypt hash, which the identity provider imports
 /// @param database                the settings of the database the apps share, reached in the virtual network
 /// @param disclosures             how the disclosures go from the API to the portal: `http`, or `kafka` by Event Hubs
 /// @param apiClientKey            the private key of the client the API delivers the disclosures to the portal as, over
@@ -27,8 +31,10 @@ internal data class Settings(
   val signingKeys: Output<String>,
   val bootstrapClientSecret: Output<String>,
   val eidClientSecret: Output<String>,
+  val eidSigningKey: Output<String>,
   val treatmentClientSecret: Output<String>,
   val treatmentClientSecretHash: String,
+  val citizenPortalClientSecret: Output<String>,
   val citizenPortalClientSecretHash: String,
   val ncpClientKey: Output<String>,
   val ncpJwks: String,
@@ -76,8 +82,10 @@ internal data class Settings(
       signingKeys = config.requireSecret("signingKeys"),
       bootstrapClientSecret = config.requireSecret("bootstrapClientSecret"),
       eidClientSecret = config.requireSecret("eidClientSecret"),
+      eidSigningKey = config.requireSecret("eidSigningKey"),
       treatmentClientSecret = config.requireSecret("treatmentClientSecret"),
       treatmentClientSecretHash = config.require("treatmentClientSecretHash"),
+      citizenPortalClientSecret = config.requireSecret("citizenPortalClientSecret"),
       citizenPortalClientSecretHash = config.require("citizenPortalClientSecretHash"),
       ncpClientKey = config.requireSecret("ncpClientKey"),
       ncpJwks = config.require("ncpJwks"),

@@ -78,5 +78,8 @@
       "allDeclaredMethods": true,
       "allDeclaredConstructors": true
     }
+  ],
+  "resources": [
+    {"glob": "fhir/warm-up-summary.json"}
   ]
 }

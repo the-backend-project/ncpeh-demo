@@ -47,9 +47,10 @@ internal data class Report(val patient: String, val disclosures: List<Disclosure
 /// Begin --Disclosure logged--> Open --Disclosure logged--> Open
 /// ```
 ///
-/// A log is looked up by `Access log looked up`, and shown in the page of the portal by `Access log viewed`, neither of
-/// which is stored. A patient whose summary has never been disclosed has no log, and the page of it is shown by a new
-/// entity, which goes to `Empty`, but is not stored, as the view isn't.
+/// A log is looked up by `Access log looked up`, and shown in the page of the portal by `Access log viewed`, which the
+/// session of the patient signed in triggers, neither of which is stored. A patient whose summary has never been
+/// disclosed has no log, and the page of it is shown by a new entity, which goes to `Empty`, but is not stored, as the
+/// view isn't.
 ///
 /// A disclosure comes from Kafka, consumed by the portal or delivered by the Functions host, or over HTTP, delivered by
 /// the contact point. Either way it is logged by `Disclosure logged`, and only the inbox it is answered on differs: a
@@ -104,12 +105,19 @@ internal object AccessLogs {
     DataType.string(),
   )
 
-  /// A view of a log in the page of the portal, which is not stored, as it changes nothing. A patient without a log is
-  /// viewed too, as a new entity, which is not stored either.
-  val AccessLogViewed: EventType.NotStored<String, String> = EventType.notStored(
+  /// The patient viewing their log, signed in
+  ///
+  /// @param patient their national identity number
+  /// @param name    their name, as the identity provider tells it
+  @JvmRecord
+  data class Viewer(val patient: String, val name: String)
+
+  /// A view of a log in the page of the portal, by the patient signed in, which is not stored, as it changes nothing. A
+  /// patient without a log is viewed too, as a new entity, which is not stored either.
+  val AccessLogViewed: EventType.NotStored<Viewer, Viewer> = EventType.notStored(
     "Access log viewed",
     UUID.fromString("e4b4330f-4a3f-4d24-8f47-3cc36e735ccd"),
-    DataType.string(),
+    DataType.json(Viewer::class.java),
   )
 
   @JvmField
@@ -121,8 +129,8 @@ internal object AccessLogs {
 
   val entityType: EntityType = EntityType.of("Access log", UUID.fromString("54ea5a34-6a17-46e7-b085-c167075ea408")) {
     mapOf<State, List<TransitionModel<*, *>>>(
-      Begin to listOf(created(Transport.Kafka), received(created(Transport.Http)), reported(AccessLogViewed, States.Empty)),
-      States.Open to listOf(logged(Transport.Kafka), received(logged(Transport.Http)), reported(AccessLogLookedUp, States.Open), reported(AccessLogViewed, States.Open)),
+      Begin to listOf(created(Transport.Kafka), received(created(Transport.Http)), viewed(States.Empty)),
+      States.Open to listOf(logged(Transport.Kafka), received(logged(Transport.Http)), reported(), viewed(States.Open)),
       States.Empty to listOf(),
     )
   }
@@ -172,11 +180,20 @@ internal object AccessLogs {
     }
   }
 
-  /// The disclosures of the log, looked up or viewed, of which a new entity has none
-  private fun reported(eventType: EventType.NotStored<String, String>, state: State): TransitionModel<String, String> =
-    onEvent(eventType).to(state)
+  /// The disclosures of the log looked up
+  private fun reported(): TransitionModel<String, String> =
+    onEvent(AccessLogLookedUp).to(States.Open)
       .assemble { c -> Report(c.input(), c.log().all(DisclosureLogged)) }
       .trigger(AccessLogReported).with { it }
       .on(HttpInbox.Request).identifiedBy(entityIdFromSession())
       .output { d -> d.t1().patient }
+
+  /// The page of the disclosures of the log, viewed by the patient, of which a new entity has none, answering the
+  /// browser
+  private fun viewed(state: State): TransitionModel<Viewer, Viewer> =
+    onEvent(AccessLogViewed).to(state)
+      .assemble { c -> tuple(c.input(), Report(c.input().patient, c.log().all(DisclosureLogged))) }
+      .trigger(Replies.ReplyCreated).with { d -> Replies.html(200, Pages.log(d.t2(), d.t1().name)) }
+      .on(HttpInbox.Request).identifiedBy(entityIdFromSession())
+      .output { d -> d.t1().t1() }
 }

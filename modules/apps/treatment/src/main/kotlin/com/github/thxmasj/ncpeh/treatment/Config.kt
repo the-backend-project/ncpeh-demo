@@ -4,8 +4,8 @@ import com.github.thxmasj.backend.core.database.DatabaseClient
 import java.net.URI
 import java.time.Duration
 
-/// The configuration of the application, read from environment variables. What only serving needs is null for
-/// `migrate`.
+/// The configuration of the application, read from environment variables. What serving requires is null if it isn't
+/// set, and checked when serving starts.
 ///
 /// @param url              the URL the doctors use the application at, whose `/callback` is the redirect URI
 ///                         registered at the identity provider
@@ -17,7 +17,7 @@ import java.time.Duration
 /// @param ncpClientKey     the private JWK its client assertions are signed with
 /// @param tokenUrl         the token endpoint the access tokens are fetched from
 /// @param ncpehUrl         the FHIR API of the Norwegian contact point
-/// @param role             the role of the doctors, `X-Professional-Role`
+/// @param professionalRole the role of the doctors, `X-Professional-Role`
 /// @param organisation     the organisation of the doctors, `X-Professional-Organisation`, or null for none
 /// @param lookupTimeout    how long the contact point may take to answer, after which it is unavailable
 /// @param sessionLifetime  how long a doctor stays signed in
@@ -25,7 +25,6 @@ internal data class Config(
   val port: Int,
   val database: DatabaseClient.Config,
   val schema: String,
-  val role: String?,
   val url: URI?,
   val issuer: URI?,
   val clientId: String?,
@@ -50,13 +49,15 @@ internal data class Config(
 
   companion object {
 
+    /// The schema of the app, unless `DATABASE_SCHEMA` names another, which `migrate` creates too
+    const val DEFAULT_SCHEMA = "ncpeh_treatment"
+
     fun fromEnvironment(env: Map<String, String>): Config {
       val issuer = env["ISSUER"]?.let(URI::create)
       return Config(
         port = env.getOrDefault("PORT", "8080").toInt(),
         database = DatabaseClient.Config.fromEnvironment(env, "mssql"),
-        schema = env.getOrDefault("DATABASE_SCHEMA", "ncpeh_treatment"),
-        role = env["DATABASE_ROLE"],
+        schema = env.getOrDefault("DATABASE_SCHEMA", DEFAULT_SCHEMA),
         url = env["URL"]?.trimEnd('/')?.let(URI::create),
         issuer = issuer,
         clientId = env["CLIENT_ID"],
