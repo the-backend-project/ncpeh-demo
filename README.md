@@ -2,6 +2,8 @@
 
 [Read in English](README.en.md)
 
+<sub>Powered by [The Backend](https://the-backend-project.github.io/backend/)</sub>
+
 **Hva det er:** en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge, som pasientenes hjemland (country of
 affiliation), slik [det europeiske
 helsedataområdet](https://health.ec.europa.eu/ehealth-digital-health-and-care/european-health-data-space-regulation-ehds_en)
@@ -13,9 +15,7 @@ fra 26. mars 2029, i det europeiske utvekslingsformatet for elektroniske pasient
 har rett til å se hvem som har hatt tilgang til opplysningene deres (artikkel 9). Demoen deler Patient Summary for
 norske pasienter med helsepersonell i andre land som [FHIR R4](https://hl7.org/fhir/R4/)-dokumenter etter HL7 Europes
 profiler i [European Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/), laget for det formatet, og viser hver
-pasient hvem som har sett deres. Det viser hva [The Backend Project](https://the-backend-project.github.io/backend/)
-kan: hendelsesloggen som revisjonsspor, HTTP-inboxen og -outboxen, Kafka-transporten, identitetsleverandøren med
-DPoP-bundne tokener, native images, og utrulling til Azure Functions.
+pasient hvem som har sett deres.
 
 > **Ikke det som er i drift i dag.** MyHealth@EU slik det er i drift i dag, etter pasientrettighetsdirektivet, [direktiv
 > 2011/24/EU](https://eur-lex.europa.eu/eli/dir/2011/24/oj/eng), utveksler CDA-dokumenter over IHE XCPD og XCA, med

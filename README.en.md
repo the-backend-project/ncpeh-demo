@@ -2,6 +2,8 @@
 
 [Les på norsk](README.md)
 
+<sub>Powered by [The Backend](https://the-backend-project.github.io/backend/)</sub>
+
 **What it is:** a demo of a National Contact Point for eHealth (NCPeH) for Norway, as the country of affiliation, as the
 [European Health Data
 Space](https://health.ec.europa.eu/ehealth-digital-health-and-care/european-health-data-space-regulation-ehds_en) is to
@@ -12,9 +14,7 @@ from 26 March 2029, in the European electronic health record exchange format (Ar
 right to see who has accessed their data (Article 9). The demo shares the Patient Summaries of Norwegian patients with
 health professionals in other countries as [FHIR R4](https://hl7.org/fhir/R4/) documents of HL7 Europe's [European
 Patient Summary](https://build.fhir.org/ig/hl7-eu/eps/) profiles, made for that format, and shows each patient who has
-seen theirs. It demonstrates the capabilities of [The Backend Project](https://the-backend-project.github.io/backend/):
-the event log as the audit trail, the HTTP inbox and outbox, the Kafka transport, the identity provider with DPoP-bound
-tokens, native images, and the deployment to Azure Functions.
+seen theirs.
 
 > **Not what runs today.** MyHealth@EU as it runs today, under the cross-border healthcare directive, [Directive
 > 2011/24/EU](https://eur-lex.europa.eu/eli/dir/2011/24/oj/eng), exchanges CDA documents over IHE XCPD and XCA, with
