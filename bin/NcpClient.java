@@ -30,7 +30,8 @@ import java.util.UUID;
 /// `generate-key` prints a new private EC key of P-256 as a JWK, and its public JWK set on the next line. `summary` gets
 /// an access token with a client assertion signed by the key (`private_key_jwt`), bound by DPoP to a key of its own, and
 /// asks the API for the Patient Summary of the identity number as a doctor of the client's country. It prints the status
-/// and the body of the answer.
+/// and the body of the answer, and on standard error how long the token and the summary took, which
+/// bin/measure-azure-cold-start.sh reads.
 public class NcpClient {
 
   public static void main(String[] args) throws Exception {
@@ -63,6 +64,7 @@ public class NcpClient {
             .expirationTime(Date.from(Instant.now().plusSeconds(60)))
             .build());
     assertion.sign(new ECDSASigner(clientKey));
+    long t0 = System.nanoTime();
     String form = "grant_type=client_credentials&scope=patient-summary"
         + "&client_assertion_type=" + encode("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
         + "&client_assertion=" + assertion.serialize();
@@ -73,6 +75,8 @@ public class NcpClient {
             .POST(HttpRequest.BodyPublishers.ofString(form))
             .build(),
         HttpResponse.BodyHandlers.ofString());
+    long t1 = System.nanoTime();
+    System.err.printf("Token: %d in %d ms%n", token.statusCode(), (t1 - t0) / 1_000_000);
     if (token.statusCode() != 200) {
       System.out.println(token.statusCode());
       System.out.println(token.body());
@@ -94,6 +98,7 @@ public class NcpClient {
             .GET()
             .build(),
         HttpResponse.BodyHandlers.ofString());
+    System.err.printf("Summary: %d in %d ms%n", summary.statusCode(), (System.nanoTime() - t1) / 1_000_000);
     System.out.println(summary.statusCode());
     System.out.println(summary.body());
   }
