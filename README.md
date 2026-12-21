@@ -414,6 +414,11 @@ The images are set by each run and aren't committed. Set up once, outside the co
    this repository and the GitHub environment `azure`. It makes the Pulumi backend in Azure Blob Storage, the Key Vault
    key that encrypts the stack's secrets, and a service principal that the environment logs in as with OpenID Connect.
    It also sets the environment's variables. Consider required reviewers on the environment, as a run deploys at once.
+   The script registers only the resource providers it needs itself, so register the others first, those of
+   deploy-azure's [Requirements](https://github.com/the-backend-project/deploy-azure#requirements) and
+   `Microsoft.AlertsManagement` (see
+   [deploy-azure#51](https://github.com/the-backend-project/deploy-azure/issues/51)): without `Microsoft.Network`, the
+   first deployment times out making the network.
 2. The one who ran it, who has access to that state and key, makes the stack's configuration with them, logged in
    with `az login`, after `mvn package -DskipTests`, and commits it:
 
@@ -513,7 +518,7 @@ integration of the function apps with it cost nothing. See deploy-azure's
 [limitations](https://github.com/the-backend-project/deploy-azure#limitations).
 
 What it costs, estimated from the pay-as-you-go list prices in `swedencentral` in December 2026, in US dollars, with the
-defaults of the stack's configuration, as it hasn't run in Azure yet (see [Not tried yet](#not-tried-yet)):
+defaults of the stack's configuration, not yet checked against a bill:
 
 | What | Plan or tier | Price | A month |
 |---|---|---|---|
@@ -546,9 +551,16 @@ calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
 ### Not tried yet
 
-The deployment has not run in Azure yet, from a machine or from `deploy.yml`. What may need attention when it does:
+`deploy.yml` has deployed release 0.1.2 to the stack `demo`, with the disclosures delivered over HTTP, and
+`bin/check-azure.sh` passed in it. The deployed identity provider and API, in their native images, answered a summary to
+`ncp-se`, the API delivered the disclosure to the portal with an access token of the identity provider, and the portal
+showed it in the access log and its page. The migrations of all four apps ran through the migrate function apps, the
+identity provider's while the paused database resumed, which took 52 s. The apps reached the database through its
+private endpoint, their Key Vault references, and each other's public URLs. What hasn't been tried yet, or may need
+attention:
 
-- **Cold starts.** A summary asked for after a while without requests starts the treatment app, the API, whose first
+- **Cold starts.** The check ran right after the deployment, while the apps were up. A summary asked for after a while
+  without requests starts the treatment app, the API, whose first
   summary waits a few seconds while the profiles are parsed (see [Gaps](#gaps)), and the identity provider, and may
   resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
   Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
@@ -556,21 +568,20 @@ The deployment has not run in Azure yet, from a machine or from `deploy.yml`. Wh
 - **The eID stub on one instance.** It keeps the codes it issues in memory, so its function app has one instance at
   most, and makes a new signing key when it starts, which the identity provider must fetch again after the stub has
   scaled to zero.
-- **Delivering the disclosures over HTTP.** The API's HTTP client and its access tokens of `ncpeh-api` are tested on
-  the JVM, against a portal and a token endpoint of the test's own, and the portal's `PUT /disclosures/{request}`
-  against tokens of the test's own, but neither has run in the API's native image, nor against the identity provider.
 - **Event Hubs**, with `disclosures` set to `kafka`. The API connects with SASL `PLAIN` over TLS and the connection
   string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
   hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
   `KafkaTriggerFilter` is tested with invocations written as the host writes them, also in its native image.
-- **The migrate function apps.** deploy-azure runs each migrate admin process in a function app of its own, which the
-  deploying machine calls with `curl`, and which must finish within its 200 seconds. Check that the migrations of all
-  four apps run through them on a first deployment, and again with the database paused, which it resumes from.
-- **The virtual network.** The apps should reach the database through its private endpoint, which the private DNS zone
-  resolves its name to in the network, and nothing else from Azure should: check that the server has no firewall rule
-  for Azure services, and that the apps connect. With all their outbound traffic going through the network, check too
-  that they still reach their Key Vault references, their storage accounts, each other's public URLs, the Event Hubs
-  namespace with `disclosures` set to `kafka`, and the internet.
+- **The migrations of the API, the treatment app and the portal** give up after 30 s, which a resuming database can
+  take longer than, while the identity provider's waits for it for up to 180 s (see
+  [#51](https://github.com/the-backend-project/ncpeh-demo/issues/51)). A deployment that fails on them succeeds when
+  run again, once the database is up.
+- **A new function app's storage role.** Uploading the deployment package of a function app that was just made may
+  fail with 403 while its role on its storage account applies, which a new run gets past (see
+  [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
+- **The virtual network.** Nothing but the apps should reach the database: check that the server has no firewall rule
+  for Azure services. With all their outbound traffic going through the network, check too that the apps reach the
+  Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
 - **`ncp-se` and `ncpeh-api` are registered once.** New keys in the stack's configuration aren't taken, as their
   client ids are taken. Destroy the stack to change them.
 
@@ -587,6 +598,6 @@ The deployment has not run in Azure yet, from a machine or from `deploy.yml`. Wh
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
-- **Not tried in Azure yet**: the deployment to Azure Functions, with HTTP, or Event Hubs, in place of Kafka, has been
-  written and tested locally, but not run in Azure (see [Not tried yet](#not-tried-yet)).
+- **Partly tried in Azure**: the deployment to Azure Functions runs from `deploy.yml`, with the disclosures delivered
+  over HTTP, but not with Event Hubs in place of Kafka, nor from a cold start (see [Not tried yet](#not-tried-yet)).
 
