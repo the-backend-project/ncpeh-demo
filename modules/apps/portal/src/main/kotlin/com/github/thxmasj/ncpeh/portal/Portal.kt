@@ -11,9 +11,12 @@ import com.github.thxmasj.backend.core.database.Database
 import com.github.thxmasj.backend.core.database.DatabaseClient
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase
 import com.github.thxmasj.backend.http.Headers
+import com.github.thxmasj.backend.http.HttpRequest
 import com.github.thxmasj.backend.http.HttpRequest.Method
 import com.github.thxmasj.backend.http.HttpResponse
+import com.github.thxmasj.backend.http.Masking
 import com.github.thxmasj.backend.http.inbox.AccessTokenVerifier
+import com.github.thxmasj.backend.http.inbox.Form
 import com.github.thxmasj.backend.http.inbox.HttpInbox
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest.parseMessageId
@@ -38,15 +41,22 @@ import reactor.core.publisher.Mono
 /// |--------------------------------------------|--------------------------------------------------------------|
 /// | `GET /patients/{identifier}/disclosures`   | `200 OK` with the disclosures of the patient's summary, as JSON |
 /// | `PUT /disclosures/{request}`               | `201 Created` once the disclosure of the request is logged, also when it is delivered again |
+/// | `GET /log?identifier={identifier}`         | `200 OK` with the page of the patient's log, newest first, as HTML |
+/// | `GET /log`                                 | `200 OK` with the form of the page                           |
+/// | `GET /`                                    | `303 See Other` to `/log`                                    |
 ///
 /// A lookup takes an access token of the identity provider with the scope `access-log`, of the citizen portal it
 /// stands in for, which would show a patient their own log only. A disclosure delivered over HTTP takes one with the
 /// scope `disclosures`, of the contact point, and is logged once, however often it is delivered.
 ///
+/// The page takes no token, and shows the log of any patient by their identity number: it is a demo view, which says
+/// so, as the patient's side of the demo can't be shown in a browser otherwise. A real citizen portal would sign the
+/// patient in, and show them their own log only.
+///
 /// Usage:
 ///
-/// - `ncpeh-portal` serves the lookups and the disclosures delivered over HTTP on `$PORT` until terminated, and
-///   consumes the disclosures published to Kafka, if `KAFKA_BOOTSTRAP_SERVERS` is set, as in Compose. On Azure
+/// - `ncpeh-portal` serves the lookups, the page and the disclosures delivered over HTTP on `$PORT` until terminated,
+///   and consumes the disclosures published to Kafka, if `KAFKA_BOOTSTRAP_SERVERS` is set, as in Compose. On Azure
 ///   Functions, where the app scales to zero and a consumer would stop with it, the Functions host may consume them
 ///   with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION`, and post them to the portal instead. By
 ///   default, the contact point delivers them over HTTP there, as the deployment has no Kafka broker.
@@ -140,7 +150,7 @@ object Portal {
     val issuer = config.issuer ?: throw IllegalArgumentException("Environment variable TOKEN_ISSUER is required")
     val verifier = AccessTokenVerifier.fetchingKeys(config.keys!!, issuer, null, Clock.systemUTC())
     val kafkaInbox = KafkaInbox.of(listOf(disclosures(config.topic)))
-    val httpInbox = HttpInbox.of(listOf(lookup(verifier), delivery(verifier)))
+    val httpInbox = HttpInbox.of(listOf(lookup(verifier), delivery(verifier), page()))
     val stateMachine = StateMachine(
       null,
       (kafkaInbox.entityTypes() + httpInbox.entityTypes()).distinct(),
@@ -164,6 +174,21 @@ object Portal {
           Mono.just(HttpResponse(200, "OK", Headers.of("Content-Type", "text/plain"), "OK".toByteArray(UTF_8)))
         else
           next.apply(request)
+      }
+      // The form of the page, and the start page, which leads to it, are answered without the state machine, as is a
+      // request of the page with an identifier which isn't one, with the form and an error
+      .filter { request, next ->
+        if (request.method() != Method.GET)
+          next.apply(request)
+        else when (request.uri().path) {
+          "/" -> Mono.just(HttpResponse(303, "See Other", pageHeaders("Location", "/log"), null))
+          "/log" -> when (val identifier = identifier(request)) {
+            null -> Mono.just(html(200, Pages.form(), null))
+            is Identifier.Invalid -> Mono.just(html(400, Pages.form("A Norwegian national identity number or D number has 11 digits.", identifier.text), null))
+            is Identifier.Valid -> next.apply(request)
+          }
+          else -> next.apply(request)
+        }
       }
       .listen(config.port)
     return Running(server, consumer, stateMachine)
@@ -199,6 +224,59 @@ object Portal {
         { _, d -> valid(idEvent(AccessLogs.PatientIdentifierClaimed, d.patient, newEntity())) },
       )
       .build("Disclosure delivery", UUID.fromString("f4a7c2e9-1b3d-4e8f-9a6c-0d5e2b7f8c31"))
+
+  /// The identifier of the query of a request of the page, if it has one
+  private sealed interface Identifier {
+    data class Valid(val text: String) : Identifier
+    data class Invalid(val text: String) : Identifier
+  }
+
+  private val identifierPattern = Regex("[0-9]{11}")
+
+  private fun identifier(request: HttpRequest<ByteArray>): Identifier? {
+    val query = try {
+      Form.parse(request.uri().rawQuery)
+    } catch (_: IllegalArgumentException) {
+      emptyMap()
+    }
+    val text = query["identifier"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (identifierPattern.matches(text)) Identifier.Valid(text) else Identifier.Invalid(text)
+  }
+
+  /// No script at all, and styles only of the page itself
+  private fun pageHeaders(vararg fields: String): Headers = Headers.builder()
+    .add("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    .add("X-Content-Type-Options", "nosniff")
+    .add("Referrer-Policy", "same-origin")
+    .add("Cache-Control", "no-store")
+    .also { b -> fields.toList().chunked(2).forEach { (name, value) -> b.add(name, value) } }
+    .build()
+
+  private fun html(status: Int, page: String, correlationId: String?): HttpResponse<ByteArray> = HttpResponse(
+    status,
+    if (status == 200) "OK" else "Bad Request",
+    pageHeaders("Content-Type", "text/html;charset=UTF-8", *(correlationId?.let { arrayOf("X-Correlation-Id", it) } ?: arrayOf())),
+    page.toByteArray(UTF_8),
+  )
+
+  /// A view of the access log of a patient in the page, by their identity number, which the filter in front of the
+  /// inbox has checked. A patient whose summary has never been disclosed has no log, and is viewed as a new entity,
+  /// which is not stored, so that the page says so. The identifier is masked in the events of the request, and the
+  /// page is not kept at all.
+  private fun page(): HttpInboxRequest<String> =
+    HttpInboxRequest
+      .matching { m -> m.method() == Method.GET && m.uri().path == "/log" && identifier(m) is Identifier.Valid }
+      .contentParser { r -> valid((identifier(r) as Identifier.Valid).text) }
+      .masking(Masking.queryParameters("identifier").andResponseBody())
+      .notStored()
+      .process(
+        AccessLogs.AccessLogViewed,
+        AccessLogs.entityType,
+        { r -> r.body() },
+        { _, patient -> valid(idEvent(AccessLogs.PatientIdentifierClaimed, patient, newEntity())) },
+      )
+      .response(AccessLogs.AccessLogReported) { c -> html(200, Pages.log(c.input()), c.correlationId()) }
+      .build("Access log page", UUID.fromString("512fd086-44e2-4f5d-a9ef-42054d9efbdc"))
 
   private val path = Regex("/patients/([0-9]{11})/disclosures")
 
