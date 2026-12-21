@@ -34,7 +34,7 @@ config:
     description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from'
   identityProviderImage:
     type: string
-    default: ghcr.io/the-backend-project/identity-provider-api:0.6.2@sha256:ff16bf4ce621e3b9b51b24c46f24f5d41370a27bdd5a71f0c55d69be64725744
+    default: ghcr.io/the-backend-project/identity-provider-api:0.6.3@sha256:a71dec6fe3e5d631524f1a2d756873f21af0c3859d6e57ab37097b7ee0d85529
     description: 'Image of the identity provider of the backend project, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the one of compose.yaml, published by the release of the backend project of backend.version.'
   signingKeys:
     type: string
