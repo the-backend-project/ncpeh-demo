@@ -29,8 +29,9 @@ It is written in Kotlin on the libraries of The Backend Project, with the
   timeout. A service that fails or is slow doesn't fail the summary: its sections say that the information is
   unavailable.
 - **The patient sees who looked.** Every disclosure is published to Kafka by the Kafka outbox, and a citizen portal
-  consumes them with the Kafka inbox into an access log of each patient. On Azure, the API delivers them to the portal
-  over HTTP instead, with the HTTP outbox, which spares the deployment a Kafka broker (see [Disclosures](#disclosures)).
+  consumes them with the Kafka inbox into an access log of each patient, which it shows in a page. On Azure, the API
+  delivers them to the portal over HTTP instead, with the HTTP outbox, which spares the deployment a Kafka broker (see
+  [Disclosures](#disclosures)).
 
 ## Modules
 
@@ -128,6 +129,13 @@ the Functions host consumes them with the Kafka trigger of the function named in
 to the portal, which takes them into the same Kafka inbox with `KafkaTriggerFilter` of transport-kafka (see [Deploying
 to Azure](#deploying-to-azure)). A patient whose summary has never been disclosed has no log, and the lookup is answered
 with 400 Bad Request, as the HTTP inbox answers any request for an entity that doesn't exist.
+
+The portal also shows the log in a page, at `/log`, plain server-rendered HTML with no script. For each disclosure,
+newest first, it shows when it was disclosed, the country of treatment and the contact point that asked, the
+professional with their role and organisation, the purpose, and the sections disclosed, and whether the summary was
+partial. A patient without disclosures gets a message saying so. The page is a demo view: anyone can look up the log of
+any patient there by their identity number, without signing in, which a real citizen portal wouldn't offer. That would
+sign the patient in and show them their own log only.
 
 Without Kafka, as on Azure by default, the API delivers each disclosure to the portal with `PUT /disclosures/{request}`,
 a request of the HTTP outbox sent at least once: again, with a backoff, until the portal answers with 2xx, for a day at
@@ -240,12 +248,13 @@ docker compose up --build
 | 8081 | The API of the contact point |
 | 8082 | The stubs of the national services, and of the eID of the country of treatment |
 | 8083 | The treatment app |
-| 8084 | The access log of the citizen portal |
+| 8084 | The access log of the citizen portal, and its page at <http://localhost:8084/log> |
 
 Sign in as a doctor at <http://localhost:8083>, with the eID stub, and look up a summary. Or ask for one as the contact
 point of Sweden, the client `ncp-se`, with `bin/NcpClient.java`, which gets a DPoP-bound token with a client assertion
-and asks the API, and see the disclosure in the access log of the portal. `bin/check-compose.sh`, which CI runs, does
-both. The patients of the stubs:
+and asks the API. Then see the patient's side at <http://localhost:8084/log>: enter the identity number, and the page of
+the access log shows who saw the summary, from where and why. `bin/check-compose.sh`, which CI runs, does all of it.
+The patients of the stubs:
 
 | Identity number | Patient |
 |---|---|
@@ -347,7 +356,8 @@ What goes over the HTTPS paths:
 - The API asks the national services' stubs, fetches the identity provider's keys, and gets a token as `ncpeh-api`, to
   deliver the disclosures to the portal.
 - The portal fetches the identity provider's keys. Citizens don't sign in to it: the portal of their country, which it
-  stands in for, would look up their access log with a token of the client `citizen-portal`.
+  stands in for, would look up their access log with a token of the client `citizen-portal`. Its page of the access
+  log is a demo view, which anyone can open, without signing in.
 - The deploying machine registers `ncp-se` and `ncpeh-api` at the identity provider, with `compose/register-clients.sh`.
 
 The path from the identity provider to the treatment app is drawn because it is given the treatment app's URL, but it
@@ -391,7 +401,7 @@ of the agents repository. That workflow logs in to Azure with OpenID Connect, se
 configuration, pinned by digest, and runs `pulumi up`. It also builds the Pulumi program from the branch the workflow
 is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
 check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
-citizen portal's access log, as `bin/check-compose.sh` does in Compose. It retries each step for up to 10 minutes,
+citizen portal's access log, and in its page, as `bin/check-compose.sh` does in Compose. It retries each step for up to 10 minutes,
 because the apps scale to zero and the database pauses (see [Not tried yet](#not-tried-yet)). The run's summary lists
 the release, and the stack's outputs, the URLs of the apps.
 

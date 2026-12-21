@@ -47,6 +47,10 @@ internal data class Report(val patient: String, val disclosures: List<Disclosure
 /// Begin --Disclosure logged--> Open --Disclosure logged--> Open
 /// ```
 ///
+/// A log is looked up by `Access log looked up`, and shown in the page of the portal by `Access log viewed`, neither of
+/// which is stored. A patient whose summary has never been disclosed has no log, and the page of it is shown by a new
+/// entity, which goes to `Empty`, but is not stored, as the view isn't.
+///
 /// A disclosure comes from Kafka, consumed by the portal or delivered by the Functions host, or over HTTP, delivered by
 /// the contact point. Either way it is logged by `Disclosure logged`, and only the inbox it is answered on differs: a
 /// disclosure delivered over HTTP comes as `Disclosure received`, which is not stored, and chooses the transition
@@ -61,6 +65,9 @@ internal object AccessLogs {
 
   private object States {
     val Open: State = State.of("Open")
+
+    /// Where the view of a patient without a log goes, which no entity is ever in, as nothing of it is stored
+    val Empty: State = State.of("Empty")
   }
 
   val PatientIdentifierClaimed: EventType<String, String> = EventType.of(
@@ -97,6 +104,14 @@ internal object AccessLogs {
     DataType.string(),
   )
 
+  /// A view of a log in the page of the portal, which is not stored, as it changes nothing. A patient without a log is
+  /// viewed too, as a new entity, which is not stored either.
+  val AccessLogViewed: EventType.NotStored<String, String> = EventType.notStored(
+    "Access log viewed",
+    UUID.fromString("e4b4330f-4a3f-4d24-8f47-3cc36e735ccd"),
+    DataType.string(),
+  )
+
   @JvmField
   val AccessLogReported = ResponseEventType(
     "Access log reported",
@@ -106,8 +121,9 @@ internal object AccessLogs {
 
   val entityType: EntityType = EntityType.of("Access log", UUID.fromString("54ea5a34-6a17-46e7-b085-c167075ea408")) {
     mapOf<State, List<TransitionModel<*, *>>>(
-      Begin to listOf(created(Transport.Kafka), received(created(Transport.Http))),
-      States.Open to listOf(logged(Transport.Kafka), received(logged(Transport.Http)), lookedUp()),
+      Begin to listOf(created(Transport.Kafka), received(created(Transport.Http)), reported(AccessLogViewed, States.Empty)),
+      States.Open to listOf(logged(Transport.Kafka), received(logged(Transport.Http)), reported(AccessLogLookedUp, States.Open), reported(AccessLogViewed, States.Open)),
+      States.Empty to listOf(),
     )
   }
 
@@ -156,9 +172,9 @@ internal object AccessLogs {
     }
   }
 
-  /// The disclosures of the log
-  private fun lookedUp(): TransitionModel<String, String> =
-    onEvent(AccessLogLookedUp).toSelf()
+  /// The disclosures of the log, looked up or viewed, of which a new entity has none
+  private fun reported(eventType: EventType.NotStored<String, String>, state: State): TransitionModel<String, String> =
+    onEvent(eventType).to(state)
       .assemble { c -> Report(c.input(), c.log().all(DisclosureLogged)) }
       .trigger(AccessLogReported).with { it }
       .on(HttpInbox.Request).identifiedBy(entityIdFromSession())

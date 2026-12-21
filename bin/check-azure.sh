@@ -1,9 +1,9 @@
 #!/bin/sh
 # Checks that the demo deployed to Azure (modules/tools/deploy) answers, as bin/check-compose.sh checks it in Compose: a
 # summary asked for as the contact point of Sweden, with a DPoP-bound access token of ncp-se, and the disclosure of it
-# in the access log of the citizen portal. Run from the repository root after `mvn package`, as bin/NcpClient.java runs
-# with the libraries of the API, with Pulumi logged in to the backend of the stack. Needs curl, jq and Java. The workflow
-# deploy.yml runs it after deploying a release.
+# in the access log of the citizen portal, looked up and shown in its page. Run from the repository root after
+# `mvn package`, as bin/NcpClient.java runs with the libraries of the API, with Pulumi logged in to the backend of the
+# stack. Needs curl, jq and Java. The workflow deploy.yml runs it after deploying a release.
 #
 #   bin/check-azure.sh <stack>
 #
@@ -69,5 +69,9 @@ logged() {
 }
 retry logged || { echo "The access log has no disclosure" >&2; exit 1; }
 echo "  $disclosures disclosures"
+
+echo "Fetching the page of the access log of $patient"
+curl -sf --max-time 120 "$portal/log?identifier=$patient" | grep -q 'ncp-se</td>' \
+  || { echo "The page of the access log doesn't show the disclosure" >&2; exit 1; }
 
 echo "OK"
