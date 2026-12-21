@@ -14,6 +14,11 @@ class SummaryValidatorTest {
   }
 
   @Test
+  fun `the summary the validator is warmed up with is valid`() {
+    assertThat(validator.errors(javaClass.getResource(SummaryValidator.WARM_UP_SUMMARY)!!.readText())).isEmpty()
+  }
+
+  @Test
   fun `a document without its patient is invalid`() {
     assertThat(validator.errors(example.replace("\"resourceType\":\"Patient\"", "\"resourceType\":\"Basic\""))).isNotEmpty()
   }

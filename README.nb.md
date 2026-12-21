@@ -114,7 +114,9 @@ Summary, som bygget laster ned fra [packages.fhir.org](https://packages.fhir.org
 profilen sin i `meta.profile`, siden slicingen av Bundle er åpen og ellers ville sluppet en ressurs gjennom uten
 kontroll. Pakkene har tusenvis av profiler, verdisett og kodesystemer, og et sammendrag trenger noen hundre av dem, så
 API-et leser bare indeksene deres når det starter, på under et sekund, og parser hver ressurs første gang validatoren
-ber om den. Det første sammendraget tar derfor noen sekunder lenger enn de neste, som tar en brøkdel av et sekund.
+ber om den. Når det lytter, varmer det opp validatoren i bakgrunnen, ved å validere et sammendrag av en pasient fra
+stubbene, som har en oppføring av hver profil, så det første sammendraget som etterspørres, ikke trenger å vente noen
+sekunder mens de parses. Etter det tar sammendragene en brøkdel av et sekund.
 
 ### Utleveringer
 
@@ -577,7 +579,7 @@ trenge oppmerksomhet:
 
 - **Kaldstarter.** Sjekken kjørte rett etter utrullingen, mens appene var oppe. Et sammendrag som etterspørres etter en
   stund uten forespørsler, starter behandlingsappen, API-et,
-  der det første sammendraget venter noen sekunder mens profilene parses (se [Begrensninger](#begrensninger)), og
+  der det første sammendraget kan vente mens validatoren varmes opp (se [Begrensninger](#begrensninger)), og
   identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
   pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
   databasen i gang, til prisen for beregningen.
@@ -608,10 +610,10 @@ trenge oppmerksomhet:
   leverandør, der hvert land ville hatt sin egen eID.
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
-- **Det første sammendraget er tregere**: validatoren parser profilene et sammendrag valideres mot første gang den
-  trenger dem, noe som gjør at det første sammendraget tar rundt 3 s lenger på JVM-en, og 6 s i native imaget på 4
-  kjerner, omtrent halvparten av det til at HAPI FHIR parser alle definisjonene i FHIR R4 selv for å finne typene.
-  Selve API-et starter på omtrent et sekund. Dette betyr noe der API-et startes ved behov, som i
+- **Et sammendrag rett etter starten er tregere**: validatoren varmes opp etter at API-et har begynt å lytte, noe som
+  tar rundt 3 s på JVM-en, og 6 s i native imaget på 4 kjerner, omtrent halvparten av det til at HAPI FHIR parser alle
+  definisjonene i FHIR R4 selv for å finne typene. Selve API-et starter på omtrent et sekund. Et sammendrag som
+  etterspørres i mellomtiden, venter på det som gjenstår å parse. Dette betyr noe der API-et startes ved behov, som i
   Azure Functions.
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
