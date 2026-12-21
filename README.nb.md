@@ -16,6 +16,19 @@ oppdiktede pasienter, og demoen skiller seg fra den virkelige infrastrukturen, s
 XCPD og XCA, med SAML-assertions og sertifikater fra eHDSI-PKI-en. Se [MyHealth@EU i dag](#myhealtheu-i-dag) for hvordan
 den skiller seg, og [Begrensninger](#begrensninger) for hva som er utelatt.
 
+**Prøv den** som lege i Sverige, på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
+<http://localhost:8083> i [Compose](#kjøring):
+
+1. **Sign in**, og velg en av de oppdiktede legene i den svenske eID-stubben. Det er ikke noe passord.
+2. Slå opp **14835840264**, Ingrid Haugen, for hele sammendraget hennes. [De andre pasientene](#kjøring) gir et
+   delvis sammendrag, et avslag eller et ugyldig sammendrag.
+3. Se pasientens side: skriv inn samme nummer i innsynsloggen i innbyggerportalen, på
+   <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, som viser hvem som så, fra
+   hvor og hvorfor.
+
+I Azure skalerer appene til null og databasen pauser, så den første forespørselen etter en stund kan ta et minutt.
+URL-ene er de til stacken `demo`, som [`deploy.yml`](#utrulling-av-en-release) ruller ut hver release til.
+
 Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
 [HTTP-inboxen](https://the-backend-project.github.io/backend/http-inbox/),
 [HTTP-outboxen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
@@ -525,38 +538,6 @@ deklarerer uten standardverdi, før programmet kjøres, så en innstilling i tab
 `databaseAutoPauseDelay`, er ikke deklarert der. `ConfigurationTest` sjekker at `Pulumi.demo.yaml` setter hver nøkkel
 `Pulumi.yaml` krever, noe testene under Pulumis mocks ikke gjør.
 
-### Vise demoen
-
-Demoen spiller en lege i Sverige som slår opp sammendraget til en norsk pasient, og så pasienten, som ser hvem som så.
-URL-ene til appene står i sammendraget av kjøringen av `deploy.yml` som rullet ut stacken, eller i outputene dens:
-`pulumi --cwd modules/tools/deploy --stack demo stack output`, blant dem `treatmentUrl` og `portalUrl`. Azure legger et
-tilfeldig suffiks til dem, som i `https://ncpeh-treatment-<suffiks>.azurewebsites.net`.
-
-1. **Vekk appene.** De skalerer til null, og databasen pauser etter en time uten tilkoblinger, så den første
-   forespørselen kan ta et minutt. Et minutt eller to før, åpne `/health` på behandlingsappen, API-et og
-   identitetsleverandøren, og vent på `OK`.
-2. **Legen i utlandet.** Åpne behandlingsappen, `treatmentUrl`, og klikk **Sign in**. Identitetsleverandøren sender
-   nettleseren videre til stubben av eID-en i behandlingslandet, der du velger en oppdiktet lege, Dr. Astrid Lindqvist
-   eller Dr. Erik Johansson, uten passord. Tilbake i behandlingsappen, skriv inn fødselsnummeret til en av pasientene
-   i stubbene (se [Kjøring](#kjøring)), som `14835840264`, Ingrid Haugen, med et helt sammendrag, kryss av for
-   **Emergency treatment** for å be om øyeblikkelig hjelp i stedet for behandling, og klikk **Look up**. Sammendraget
-   viser allergiene hennes, problemene, kodet i ICPC-2 og omkodet til ICD-10, legemidlene og varslene, mens prosedyrer
-   og medisinsk utstyr alltid er utilgjengelige. Det første sammendraget etter at API-et har startet, tar noen sekunder
-   lenger (se [Begrensninger](#begrensninger)). De andre pasientene viser et delvis sammendrag, en pasient som har
-   reservert seg, og et sammendrag som ikke validerer og ikke utleveres.
-3. **Pasienten.** Åpne siden med innsynsloggen i innbyggerportalen, `portalUrl` etterfulgt av `/log`, og skriv inn
-   samme fødselsnummer. Den viser hver utlevering, nyeste først: når, landet og kontaktpunktet som spurte, legen med
-   rolle og organisasjon, formålet og seksjonene som ble utlevert. Sjekkene i `deploy.yml` utleverer også Ingrid
-   Haugens sammendrag, så loggen hennes har flere oppføringer enn dine. En pasient der sammendraget ble avvist, eller
-   aldri etterspurt, har ingen logg, noe siden sier. I demoen kan hvem som helst slå opp loggen til hvilken som helst
-   pasient der, uten å logge inn (se [Utleveringer](#utleveringer)).
-
-Verdt å peke på: legen logger inn med eID-en i sitt eget land, ikke en norsk; en nasjonal tjeneste som feiler eller er
-treg, feiler ikke sammendraget, siden seksjonene dens sier at informasjonen er utilgjengelig; og hver forespørsel
-tas vare på som revisjonsspor, som pasienten ser utleveringene fra. Sjekken i `deploy.yml` logger ikke inn i
-behandlingsappen, så prøv steg 1 og 2 én gang før du viser dem (se [Ikke prøvd ennå](#ikke-prøvd-ennå)). Uten
-behandlingsappen ber `bin/check-azure.sh demo` om Ingrid Haugens sammendrag som `ncp-se` og skriver ut seksjonene.
-
 ### Kostnader
 
 Det meste skalerer til null: function appene koster bare mens de behandler forespørsler, og databasen er gratis,
@@ -602,7 +583,8 @@ $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagr
 `deploy.yml` har rullet ut release 0.1.2 til stacken `demo`, med utleveringene levert over HTTP, og
 `bin/check-azure.sh` passerte i den. Identitetsleverandøren og API-et, i sine native images, svarte på et sammendrag til
 `ncp-se`, API-et leverte utleveringen til portalen med et tilgangstoken fra identitetsleverandøren, og portalen viste
-den i innsynsloggen og på siden sin. Migreringene til alle de fire appene kjørte gjennom migrate-function appene,
+den i innsynsloggen og på siden sin. En lege har også logget inn i behandlingsappen, gjennom identitetsleverandøren og
+eID-stubben, og slått opp et sammendrag. Migreringene til alle de fire appene kjørte gjennom migrate-function appene,
 identitetsleverandørens mens den pausede databasen våknet, noe som tok 52 s. Appene nådde databasen gjennom det private
 endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hverandre. Dette er ikke prøvd ennå, eller kan
 trenge oppmerksomhet:
@@ -613,8 +595,6 @@ trenge oppmerksomhet:
   identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
   pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
   databasen i gang, til prisen for beregningen.
-- **Innlogging i behandlingsappen.** `bin/check-azure.sh` ber om sammendrag som `ncp-se`, og logger ikke inn en lege
-  i behandlingsappen gjennom identitetsleverandøren og eID-stubben, noe som ikke er prøvd i Azure.
 - **eID-stubben på én instans.** Den holder kodene den utsteder i minnet, så function appen dens har høyst én instans,
   og lager en ny signeringsnøkkel når den starter, som identitetsleverandøren må hente på nytt etter at stubben har
   skalert til null.
