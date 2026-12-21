@@ -25,6 +25,7 @@ import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import kotlin.system.exitProcess
 import reactor.core.publisher.Mono
 
@@ -67,7 +68,14 @@ object Ncpeh {
 
   /// The API serving, with its state machine and the producer of the disclosures, if they are published to Kafka,
   /// which are closed in this order
-  internal class Running(val server: HttpServer.Listening, val stateMachine: StateMachine, val producer: KafkaOutboxProducer?) {
+  ///
+  /// @param warmUp the warm-up of the validator, which completes once it is done
+  internal class Running(
+    val server: HttpServer.Listening,
+    val stateMachine: StateMachine,
+    val producer: KafkaOutboxProducer?,
+    val warmUp: CompletableFuture<Void>,
+  ) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
@@ -76,8 +84,8 @@ object Ncpeh {
   }
 
   internal fun start(config: Config): Running {
-    // Reads the indexes of the FHIR packages: the first summary waits while the profiles it is validated against are
-    // parsed
+    // Reads the indexes of the FHIR packages, and parses the profiles the summaries are validated against when it is
+    // warmed up, once the API listens
     val validator = SummaryValidator.create()
     val producer = config.kafka.takeIf { it.isNotEmpty() }?.let(::KafkaOutboxProducer)
     val publication = if (producer != null) PatientSummaries.Publication.Kafka(producer, config.topic) else portal(config)
@@ -101,7 +109,19 @@ object Ncpeh {
     val proofs = DPoPProofs(config.required(config.url, "API_URL"), Clock.systemUTC())
     val inbox = Api.inbox(summaries, verifier, proofs)
     val stateMachine = stateMachine(config, inbox)
-    return Running(serve(stateMachine, inbox, config.port), stateMachine, producer)
+    val server = serve(stateMachine, inbox, config.port)
+    return Running(server, stateMachine, producer, warmUp(validator))
+  }
+
+  /// Warms the validator up on a thread of its own, so that starting isn't slowed down by it, while the first summary
+  /// asked for, if it comes before the warm-up is done, waits only for what is still to be parsed
+  private fun warmUp(validator: SummaryValidator): CompletableFuture<Void> {
+    val t0 = System.nanoTime()
+    return CompletableFuture.runAsync(validator::warmUp) { Thread.ofPlatform().name("validator-warm-up").daemon().start(it) }
+      .whenComplete { _, e ->
+        if (e == null) println("Warmed up the validator after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
+        else System.err.println("Failed to warm up the validator: $e")
+      }
   }
 
   /// The delivery of the disclosures to the portal over HTTP, with access tokens of the scope `disclosures`, which the
