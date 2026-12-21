@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks that the demo run by `docker compose up` answers: a summary asked for as the contact point of Sweden, with a
-# DPoP-bound access token of ncp-se, the disclosure of it in the access log of the citizen portal, and the application
-# of the country of treatment, signed in to as a doctor with the eID stub. Run from the repository root once the services are started, after `mvn package`, as
+# DPoP-bound access token of ncp-se, the disclosure of it in the access log of the citizen portal, the application of
+# the country of treatment, signed in to as a doctor with the eID stub, and the page of the access log, which shows the
+# doctor's lookup. Run from the repository root once the services are started, after `mvn package`, as
 # bin/NcpClient.java runs with the libraries of the API. Needs curl, jq and Java. CI runs it.
 set -e
 cd "$(dirname "$0")/.."
@@ -61,5 +62,13 @@ echo "Looking the summary of $patient up in the application"
 get "localhost:8083/summary?identifier=$patient" | grep -q 'Problem List' \
   || { echo "The application doesn't show the summary" >&2; exit 1; }
 rm -f "$cookies"
+
+echo "Looking for the doctor's lookup in the page of the access log of $patient"
+for _ in $(seq 1 60); do
+  curl -s "localhost:8084/log?identifier=$patient" | grep -q 'Dr. Astrid Lindqvist' && break
+  sleep 1
+done
+curl -s "localhost:8084/log?identifier=$patient" | grep -q 'Dr. Astrid Lindqvist' \
+  || { echo "The page of the access log doesn't show the doctor's lookup" >&2; exit 1; }
 
 echo "OK"

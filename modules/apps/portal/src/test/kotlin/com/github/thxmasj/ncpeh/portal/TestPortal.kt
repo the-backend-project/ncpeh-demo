@@ -72,16 +72,24 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
   ) + environment)
 
   /// A disclosure as the contact point publishes it
-  fun disclosure(patient: String, professional: String, country: String): String = DataType.objectMapper.writeValueAsString(mapOf(
+  fun disclosure(
+    patient: String,
+    professional: String,
+    country: String,
+    disclosedAt: Instant = Instant.now(),
+    purpose: String = "TREAT",
+    organisation: String? = null,
+    partial: Boolean = false,
+  ): String = DataType.objectMapper.writeValueAsString(mapOf(
     "request" to UUID.randomUUID().toString(),
     "patient" to patient,
-    "disclosedAt" to Instant.now().toString(),
+    "disclosedAt" to disclosedAt.toString(),
     "country" to country,
     "client" to "ncp-${country.lowercase()}",
-    "professional" to mapOf("id" to "hcp-1", "name" to professional, "role" to "Physician", "organisation" to null),
-    "purpose" to "TREAT",
+    "professional" to mapOf("id" to "hcp-1", "name" to professional, "role" to "Physician", "organisation" to organisation),
+    "purpose" to purpose,
     "sections" to listOf("Allergies and Intolerances", "Problem List"),
-    "partial" to false,
+    "partial" to partial,
   ))
 
   /// The log of the patient, once it has the number of disclosures, which the portal may take a moment to log
@@ -107,6 +115,12 @@ internal class TestPortal(environment: Map<String, String>) : AutoCloseable {
       request.header("Authorization", "Bearer $token")
     return HttpClient.newHttpClient().use { it.send(request.build(), HttpResponse.BodyHandlers.ofString()) }
   }
+
+  /// A page of the portal, without following redirects, as a browser requests it, without a token
+  fun page(pathAndQuery: String): HttpResponse<String> =
+    HttpClient.newHttpClient().use {
+      it.send(HttpRequest.newBuilder(URI.create("http://localhost:${running.server.port()}$pathAndQuery")).build(), HttpResponse.BodyHandlers.ofString())
+    }
 
   /// The disclosure delivered by `PUT`, as the contact point delivers it over HTTP, by the id of its request
   fun deliver(disclosure: String, token: String? = token(Portal.DISCLOSURES_SCOPE)): HttpResponse<String> {
