@@ -32,7 +32,7 @@ seen theirs.
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, or <http://localhost:8084/log>, and sign in at the eID stub
    as Ingrid Haugen. Her log shows who looked, from where and why.
 
-In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute. The
+In Azure the apps scale to zero and the database pauses, so the first request after a while may take a minute.
 
 What the demo shows:
 
