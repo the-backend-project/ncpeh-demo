@@ -33,7 +33,7 @@ pasient hvem som har sett deres.
    <https://ncpeh-portal-rxxgneqz.azurewebsites.net/log>, eller <http://localhost:8084/log>, og logg inn i eID-stubben
    som Ingrid Haugen. Loggen hennes viser hvem som så, fra hvor og hvorfor.
 
-I Azure skalerer appene til null og databasen pauser, så den første forespørselen etter en stund kan ta et minutt.
+I Azure skalerer appene til null og databasen pauser, så den første forespørselen på en stund kan ta et minutt.
 URL-ene er de til stacken `demo`, som [`deploy.yml`](#utrulling-av-en-release) ruller ut hver release til.
 
 Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
