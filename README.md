@@ -2,7 +2,7 @@
 
 [Read in English](README.en.md)
 
-<sub>Powered by [The Backend](https://the-backend-project.github.io/backend/)</sub>
+<sub>Powered by [The Backend Project](https://the-backend-project.github.io/backend/)</sub>
 
 **Hva det er:** en demo av et nasjonalt kontaktpunkt for e-helse (NCPeH) for Norge, som pasientenes hjemland (country of
 affiliation), slik [det europeiske

@@ -2,7 +2,7 @@
 
 [Les på norsk](README.md)
 
-<sub>Powered by [The Backend](https://the-backend-project.github.io/backend/)</sub>
+<sub>Powered by [The Backend Project](https://the-backend-project.github.io/backend/)</sub>
 
 **What it is:** a demo of a National Contact Point for eHealth (NCPeH) for Norway, as the country of affiliation, as the
 [European Health Data
