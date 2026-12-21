@@ -30,7 +30,8 @@ Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
   kort tidsavbrudd. En tjeneste som feiler eller er treg, får ikke sammendraget til å feile: seksjonene sier at
   opplysningene ikke er tilgjengelige.
 - **Pasienten ser hvem som har sett.** Hver utlevering publiseres til Kafka av Kafka-outboxen, og en innbyggerportal
-  konsumerer dem med Kafka-inboxen til en innsynslogg for hver pasient, som den viser på en side. I Azure leverer API-et
+  konsumerer dem med Kafka-inboxen til en innsynslogg for hver pasient, som den viser pasienten, innlogget med eID,
+  på en side. I Azure leverer API-et
   dem i stedet til portalen over HTTP, med HTTP-outboxen, slik at utrullingen slipper en Kafka-broker (se
   [Utleveringer](#utleveringer)).
 
@@ -50,8 +51,9 @@ modules/apps/
     api/        ncpeh-api: FHIR-API-et til kontaktpunktet, og migreringen av skjemaet
     database/   SQL-en som setter opp den lokale databasen, som compose.yaml kjører
   sources/      ncpeh-sources: stubber av de nasjonale tjenestene, folkeregisteret, kjernejournalen og
-                legemiddellisten, og av den nasjonale eID-en som helsepersonell logger inn med
-  portal/       ncpeh-portal: innsynsloggene til en innbyggerportal, ført fra utleveringene fra API-et
+                legemiddellisten, og av eID-en som helsepersonell og pasienter logger inn med
+  portal/       ncpeh-portal: innsynsloggene til en innbyggerportal, ført fra utleveringene fra API-et, som
+                pasienter logger inn på
   treatment/    ncpeh-treatment: webappen til helsepersonell i utlandet, som slår opp sammendrag gjennom API-et
 modules/tools/
   diagrams/     ncpeh-diagrams: tegner diagrammene av entitetstypene under til docs/images, kjøres av
@@ -129,12 +131,15 @@ dem til portalen, som tar dem inn i den samme Kafka-inboxen med `KafkaTriggerFil
 [Utrulling til Azure](#utrulling-til-azure)). En pasient hvis sammendrag aldri er utlevert, har ingen logg, og
 oppslaget besvares med 400 Bad Request, slik HTTP-inboxen svarer på enhver forespørsel om en entitet som ikke finnes.
 
-Portalen viser også loggen på en side, på `/log`, ren HTML laget på serveren, uten skript. For hver utlevering, den
-nyeste først, viser den når den ble utlevert, behandlingslandet og kontaktpunktet som spurte, helsepersonellet med
-rolle og organisasjon, formålet og seksjonene som ble utlevert, og om sammendraget var delvis. En pasient uten
-utleveringer får en melding om det. Siden er en demovisning: hvem som helst kan slå opp loggen til hvilken som helst
-pasient der med fødselsnummeret, uten å logge inn, noe en ekte innbyggerportal ikke ville tilby. Den ville logget
-pasienten inn og bare vist pasienten sin egen logg.
+Portalen viser også pasienten sin egen logg på en side, på `/log`, ren HTML laget på serveren, uten skript.
+Pasienten logger inn med OpenID Connect hos identitetsleverandøren, som klienten `citizen-portal`, som logger dem inn
+med eID-stubben, slik behandlingsappen logger inn leger: autorisasjonskodeflyten med PKCE, og en sesjonscookie, i en
+`Citizen session` som er portalens egen. Subjektet i ID-tokenet er pasientens fødselsnummer, som identitetsleverandøren
+sender videre fra eID-en, og siden viser loggen til det nummeret, og ikke til noen annen pasient. Den som har et
+subjekt som ikke er et fødselsnummer, for eksempel en lege, avvises, slik behandlingsappen avviser en innbygger. For
+hver utlevering, den nyeste først, viser siden når den ble utlevert, behandlingslandet og kontaktpunktet som spurte,
+helsepersonellet med rolle og organisasjon, formålet og seksjonene som ble utlevert, og om sammendraget var delvis. En
+pasient uten utleveringer får en melding om det.
 
 Uten Kafka, som i Azure som standard, leverer API-et hver utlevering til portalen med `PUT /disclosures/{request}`, en
 forespørsel fra HTTP-outboxen som sendes minst én gang: på nytt, med backoff, til portalen svarer med 2xx, i høyst et
@@ -182,8 +187,12 @@ til den nøkkelen med DPoP, med landet i claimet `country`. API-et verifiserer t
 identitetsleverandøren, og DPoP-beviset i hver forespørsel, så et token som lekker, kan ikke brukes uten nøkkelen.
 Landet policyen sjekker, er det i tokenet, ikke et forespørselen oppgir.
 
-Behandlingsappen logger inn helsepersonell med OpenID Connect hos identitetsleverandøren, som logger dem inn med en
-stubb av den nasjonale eID-en i landet deres, i `sources`.
+Behandlingsappen logger inn helsepersonell med OpenID Connect hos identitetsleverandøren, og innbyggerportalen logger
+inn pasienter på samme måte. Identitetsleverandøren logger inn begge med en stubb av en eID, i `sources`, som viser
+legene i behandlingslandet og innbyggerne i Norge, pasientene i stubbene. Én stubb står for eID-ene i begge land, fordi
+identitetsleverandøren har én oppstrøms leverandør. Subjektet til en innbygger er fødselsnummeret, som
+identitetsleverandøren sender videre som subjektet i sitt eget ID-token; portalen viser bare loggen til det nummeret, og
+avviser et subjekt som ikke er et fødselsnummer, og behandlingsappen avviser et subjekt som er det.
 
 ## MyHealth@EU i dag
 
@@ -245,14 +254,14 @@ docker compose up --build
 |---|---|
 | 8080 | Identitetsleverandøren |
 | 8081 | API-et til kontaktpunktet |
-| 8082 | Stubbene av de nasjonale tjenestene, og av eID-en i behandlingslandet |
+| 8082 | Stubbene av de nasjonale tjenestene, og av eID-en til legene og innbyggerne |
 | 8083 | Behandlingsappen |
 | 8084 | Innsynsloggen til innbyggerportalen, og siden dens på <http://localhost:8084/log> |
 
 Logg inn som lege på <http://localhost:8083>, med eID-stubben, og slå opp et sammendrag. Eller spør etter et som
 kontaktpunktet i Sverige, klienten `ncp-se`, med `bin/NcpClient.java`, som får et DPoP-bundet token med en client
-assertion og spør API-et. Se så pasientens side på <http://localhost:8084/log>: skriv inn fødselsnummeret, og siden med
-innsynsloggen viser hvem som så sammendraget, hvorfra og hvorfor. `bin/check-compose.sh`, som CI kjører, gjør alt
+assertion og spør API-et. Se så pasientens side på <http://localhost:8084/log>: logg inn med eID-stubben som pasienten,
+for eksempel Ingrid Haugen, og siden med innsynsloggen hennes viser hvem som så sammendraget hennes, hvorfra og hvorfor. `bin/check-compose.sh`, som CI kjører, gjør alt
 dette. Pasientene i stubbene:
 
 | Fødselsnummer | Pasient |
@@ -352,16 +361,19 @@ Dette går over HTTPS-veiene:
   det.
 - Behandlingsappen logger inn leger hos identitetsleverandøren, som logger dem inn med eID-stubben. Den får et token som
   klienten `ncp-se`, med DPoP, og spør API-et om sammendrag med det.
+- Nettleseren til pasienten logger inn på portalens side med innsynsloggen, gjennom identitetsleverandøren og
+  eID-stubben, som diagrammet utelater, slik det utelater at legens nettleser går dit.
 - API-et spør stubbene av de nasjonale tjenestene, henter nøklene til identitetsleverandøren, og får et token som
   `ncpeh-api`, for å levere utleveringene til portalen.
-- Portalen henter nøklene til identitetsleverandøren. Innbyggere logger ikke inn på den: portalen i landet deres, som
-  den står for, ville slått opp innsynsloggen deres med et token for klienten `citizen-portal`. Siden med innsynsloggen
-  er en demovisning, som hvem som helst kan åpne, uten å logge inn.
+- Portalen logger inn pasienter hos identitetsleverandøren, som klienten `citizen-portal`, løser inn kodene deres, og
+  henter nøklene dens. En innbyggerportal i et annet system ville slått opp en innsynslogg med et token for den samme
+  klienten, med client credentials-granten.
 - Maskinen som ruller ut, registrerer `ncp-se` og `ncpeh-api` hos identitetsleverandøren, med
   `compose/register-clients.sh`.
 
-Veien fra identitetsleverandøren til behandlingsappen er tegnet fordi den får URL-en til behandlingsappen, men den
-sender bare nettleseren videre dit, som redirect-URI-en til klienten `treatment`: den kobler seg ikke til.
+Veiene fra identitetsleverandøren til behandlingsappen og portalen er tegnet fordi den får URL-ene deres, men den
+sender bare nettleseren videre dit, som redirect-URI-ene til klientene `treatment` og `citizen-portal`: den kobler seg
+ikke til.
 
 Diagrammet tegnes fra selve Pulumi-programmet, med
 [`DeploymentDiagram`](https://github.com/the-backend-project/deploy-azure#the-deployment-diagram) i deploy-azure, så det
@@ -378,12 +390,13 @@ dokumentasjon. Tegn det på nytt etter å ha endret utrullingen.
 | App | Skjema i databasen | Får URL-en til | Utleveringer |
 |---|---|---|---|
 | Stubbene | Ingen | Sin egen, som utsteder for eID-stubben | |
-| Identitetsleverandøren | `identity_provider` | eID-stubben, som den logger inn leger med, og behandlingsappen, der den importerer klienten med redirect-URI-en | |
+| Identitetsleverandøren | `identity_provider` | eID-stubben, som den logger inn leger og pasienter med, og behandlingsappen og innbyggerportalen, der den importerer klientene med redirect-URI-ene | |
 | API-et | `ncpeh` | Identitetsleverandøren, de nasjonale tjenestene og innbyggerportalen | Leverer dem til portalen over HTTP som `ncpeh-api`, eller publiserer dem til Event Hubs med Kafka-outboxen |
 | Behandlingsappen | `ncpeh_treatment` | Identitetsleverandøren og API-et | |
-| Innbyggerportalen | `ncpeh_portal` | Identitetsleverandøren | Tar dem fra API-et, eller fra Functions-verten sin, som konsumerer dem fra Event Hubs med en Kafka-trigger |
+| Innbyggerportalen | `ncpeh_portal` | Identitetsleverandøren, og sin egen, der `/callback` er redirect-URI-en | Tar dem fra API-et, eller fra Functions-verten sin, som konsumerer dem fra Event Hubs med en Kafka-trigger |
 
-URL-ene til appene lages før appene, slik at identitetsleverandøren og behandlingsappen kan få hverandres. En app som
+URL-ene til appene lages før appene, slik at identitetsleverandøren og behandlingsappen, og portalen, kan få
+hverandres. En app som
 henter fra en annen når den starter, slik identitetsleverandøren henter discovery-dokumentet til eID-stubben, og de
 andre nøklene til identitetsleverandøren, rulles ut etter den. Når identitetsleverandøren er rullet ut, registrerer
 `compose/register-clients.sh` `ncp-se` hos den fra maskinen som ruller ut, som i Compose, og `ncpeh-api`, klienten til
@@ -402,7 +415,8 @@ i agents-repositoriet. Den logger inn i Azure med OpenID Connect, setter imagene
 digest, og kjører `pulumi up`. Den bygger også Pulumi-programmet fra grenen workflowen kjøres fra, vanligvis `main`.
 Til slutt kjører den `bin/check-azure.sh demo`, og utrullingen feiler hvis sjekken feiler. Sjekken ber om et
 sammendrag som `ncp-se`, gjennom den utrullede identitetsleverandøren og API-et, og slår opp utleveringen i
-innbyggerportalens tilgangslogg, og på siden dens, slik `bin/check-compose.sh` gjør i Compose. Den prøver hvert steg på nytt i opptil 10
+innbyggerportalens tilgangslogg, og på siden dens, innlogget med eID-stubben som Ingrid Haugen, slik
+`bin/check-compose.sh` gjør i Compose. Den prøver hvert steg på nytt i opptil 10
 minutter, fordi appene skalerer til null og databasen pauser (se [Ikke prøvd ennå](#ikke-prøvd-ennå)). Sammendraget av
 kjøringen lister releasen og stackens outputs, URL-ene til appene.
 
@@ -590,8 +604,9 @@ trenge oppmerksomhet:
 ## Begrensninger
 
 - **Ikke MyHealth@EU.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
-- **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en til helsepersonellet er også
-  en stubb.
+- **De nasjonale tjenestene er stubber**, med en håndfull oppdiktede pasienter, og eID-en er også en stubb: én, for
+  helsepersonellet i behandlingslandet og innbyggerne i Norge, fordi identitetsleverandøren har én oppstrøms
+  leverandør, der hvert land ville hatt sin egen eID.
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
 - **Det første sammendraget er tregere**: validatoren parser profilene et sammendrag valideres mot første gang den

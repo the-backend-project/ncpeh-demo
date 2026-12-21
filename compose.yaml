@@ -7,7 +7,8 @@
 #   docker compose up --build
 #
 # and sign in as a doctor at http://localhost:8083, or ask for a summary as the contact point of Sweden would, with
-# bin/check-compose.sh or bin/NcpClient.java. The identity provider's image is the one a release of the backend project
+# bin/check-compose.sh or bin/NcpClient.java, and see who did as the patient at http://localhost:8084, signed in as
+# Ingrid Haugen. The identity provider's image is the one a release of the backend project
 # publishes, for linux/amd64 only: on an arm64 machine, such as a Mac with Apple Silicon, Docker runs it under emulation.
 #
 # The browser and the processes find each other at the same addresses, http://localhost:<port>, as the issuer of the
@@ -18,7 +19,7 @@
 # |------|-------------------------------------------------------------------------------|
 # | 8080 | The identity provider                                                         |
 # | 8081 | The API of the contact point                                                  |
-# | 8082 | The stubs of the national services, and of the eID of the country of treatment |
+# | 8082 | The stubs of the national services, and of the eID of the doctors and the citizens |
 # | 8083 | The application of the country of treatment                                   |
 # | 8084 | The access log of the citizen portal                                          |
 #
@@ -133,7 +134,7 @@ services:
       DATABASE_ROLE: IdentityProvider
 
   # The identity provider of the backend project, which issues the access tokens of the contact points, the citizen
-  # portal and the doctors, who sign in with the eID stub as its upstream provider
+  # portal, the doctors and the patients, who sign in with the eID stub as its upstream provider
   identity-provider:
     image: *identity-provider-image
     platform: linux/amd64
@@ -159,13 +160,15 @@ services:
       UPSTREAM_CLIENT_SECRET: A_local_eid_secret
       BOOTSTRAP_CLIENT_ID: admin
       BOOTSTRAP_CLIENT_SECRET: A_local_bootstrap_secret_of_32_characters
-      # The application of the country of treatment, which signs doctors in, and the citizen portal, which looks up the
-      # access logs, with the BCrypt hashes of A_local_treatment_secret and A_local_citizen_portal_secret
+      # The application of the country of treatment, which signs doctors in, and the citizen portal, which signs patients
+      # in and looks up the access logs, with the BCrypt hashes of A_local_treatment_secret and
+      # A_local_citizen_portal_secret
       CLIENTS: >-
         [{"client_id": "treatment", "secret_hash": "$$2b$$10$$gp7QX.gLCFSvSSbGYdxNv.X4A1zVX8c2PBGrWbb032xARwyQ9gDpW",
         "grant_types": ["authorization_code"], "redirect_uris": ["http://localhost:8083/callback"]},
         {"client_id": "citizen-portal", "secret_hash": "$$2b$$10$$869FG867eA2h2DNXNCOPn.MX/AxgRaBBKnlAWzLd9bjHKLfSdPETa",
-        "scope": "access-log"}]
+        "scope": "access-log", "grant_types": ["client_credentials", "authorization_code"],
+        "redirect_uris": ["http://localhost:8084/callback"]}]
 
   register-clients:
     image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
@@ -230,7 +233,8 @@ services:
       <<: *admin
       DATABASE_ROLE: NcpehPortal
 
-  # The access log of the citizen portal, which consumes the disclosures the API publishes
+  # The access log of the citizen portal, which consumes the disclosures the API publishes, and where patients sign in
+  # at the identity provider, as the client citizen-portal, to see their own
   portal:
     image: ncpeh-portal
     network_mode: service:sources
@@ -248,7 +252,10 @@ services:
       DATABASE_USER: ncpeh_portal
       DATABASE_PASSWORD: Citizen_P0rtal_Passw0rd
       PORT: 8084
+      URL: http://localhost:8084
       TOKEN_ISSUER: http://localhost:8080
+      CLIENT_ID: citizen-portal
+      CLIENT_SECRET: A_local_citizen_portal_secret
 
   treatment-migrate:
     build:

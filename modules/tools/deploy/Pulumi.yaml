@@ -55,9 +55,13 @@ config:
   treatmentClientSecretHash:
     type: string
     description: The BCrypt hash of treatmentClientSecret, which the identity provider imports the client with
+  citizenPortalClientSecret:
+    type: string
+    secret: true
+    description: The secret of the client citizen-portal, which the citizen portal signs patients in and looks up the access logs as
   citizenPortalClientSecretHash:
     type: string
-    description: The BCrypt hash of the secret of the client citizen-portal, which looks up the access logs
+    description: The BCrypt hash of citizenPortalClientSecret, which the identity provider imports the client with
   ncpClientKey:
     type: string
     secret: true

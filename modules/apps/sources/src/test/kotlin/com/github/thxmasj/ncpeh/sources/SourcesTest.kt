@@ -148,7 +148,7 @@ class SourcesTest {
         assertThat(page.statusCode()).isEqualTo(200)
         assertThat(page.body()).contains("Dr. Astrid Lindqvist").contains("authorize/choose?")
 
-        val chosen = client.send(HttpRequest.newBuilder(URI.create("$base/eid/authorize/choose?$query&doctor=0")).build(), HttpResponse.BodyHandlers.ofString())
+        val chosen = client.send(HttpRequest.newBuilder(URI.create("$base/eid/authorize/choose?$query&person=0")).build(), HttpResponse.BodyHandlers.ofString())
         assertThat(chosen.statusCode()).isEqualTo(302)
         val location = URI.create(chosen.headers().firstValue("Location").orElseThrow())
         assertThat(location.toString()).startsWith("$redirectUri?")
@@ -177,6 +177,36 @@ class SourcesTest {
         val again = client.send(tokenRequest, HttpResponse.BodyHandlers.ofString())
         assertThat(again.statusCode()).isEqualTo(400)
         assertThat(again.body()).contains("invalid_grant")
+    }
+
+    @Test
+    fun `a citizen signs in with the eID, with their national identity number as the subject`() {
+        val verifier = "a-pkce-verifier-of-at-least-43-characters-0123456789"
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(UTF_8)))
+        val redirectUri = "http://localhost:8080/callback"
+        val query = mapOf(
+            "client_id" to "idp", "redirect_uri" to redirectUri, "response_type" to "code", "scope" to "openid profile",
+            "state" to "s", "code_challenge" to challenge, "code_challenge_method" to "S256",
+        ).entries.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, UTF_8) }
+        val page = get("/eid/authorize?$query").body()
+        assertThat(page).contains("Citizens of Norway").contains("Ingrid Haugen</a> (${Patients.Complete})")
+        val href = Regex("href=\"([^\"]*)\">Ingrid Haugen<").find(page)!!.groupValues[1].replace("&amp;", "&")
+
+        val chosen = get("/eid/$href")
+        assertThat(chosen.statusCode()).isEqualTo(302)
+        val code = query(URI.create(chosen.headers().firstValue("Location").orElseThrow()).rawQuery)["code"]!!
+        val tokens = client.send(
+            HttpRequest.newBuilder(URI.create("$base/eid/token"))
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("idp:A_local_eid_secret".toByteArray(UTF_8)))
+                .POST(HttpRequest.BodyPublishers.ofString("grant_type=authorization_code&code=$code&redirect_uri=${URLEncoder.encode(redirectUri, UTF_8)}&code_verifier=$verifier"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+        assertThat(tokens.statusCode()).isEqualTo(200)
+        val claims = SignedJWT.parse(JSONObjectUtils.parse(tokens.body())["id_token"] as String).jwtClaimsSet
+        assertThat(claims.subject).isEqualTo(Patients.Complete)
+        assertThat(claims.getStringClaim("name")).isEqualTo("Ingrid Haugen")
+        assertThat(claims.getClaim("email")).isNull()
     }
 
     @Test

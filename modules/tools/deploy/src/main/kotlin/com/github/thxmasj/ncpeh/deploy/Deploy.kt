@@ -129,20 +129,23 @@ object Deploy {
   }
 
   /// The nodes of the deployment diagram outside Azure, above it, ordered from left to right as the apps they call: the
-  /// treatment app, the API and the portal. They reach the function apps by their aliases, as `ncpeh_api`, and the SQL
+  /// treatment app, the API and the portal, which patients sign in to. They reach the function apps by their aliases, as `ncpeh_api`, and the SQL
   /// server as `ncpeh_db`.
   private val OUTSIDE = """
     node "Browser of a health professional abroad" <<device>> as browser
     node "Contact point of another country" <<system>> as ncp
     node "Citizen portal of another country" <<system>> as citizen
+    node "Browser of a patient" <<device>> as patient
     node "**Deploying machine**\n----\n<<artifact>> ncpeh-deploy, run by Pulumi\n<<artifact>> register-clients.sh" <<device>> as deployer
     browser -[hidden]right- ncp
     ncp -[hidden]right- citizen
+    citizen -[hidden]right- patient
     browser --> ncpeh_treatment : HTTPS
     ncp --> ncpeh_api : HTTPS
     ncp --> ncpeh_idp : HTTPS
     citizen --> ncpeh_portal : HTTPS
     citizen --> ncpeh_idp : HTTPS
+    patient --> ncpeh_portal : HTTPS
     deployer --> ncpeh_idp : HTTPS
     deployer --> ncpeh_db : TDS
     """.trimIndent()

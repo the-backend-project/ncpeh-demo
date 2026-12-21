@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks that the demo deployed to Azure (modules/tools/deploy) answers, as bin/check-compose.sh checks it in Compose: a
 # summary asked for as the contact point of Sweden, with a DPoP-bound access token of ncp-se, and the disclosure of it
-# in the access log of the citizen portal, looked up and shown in its page. Run from the repository root after
+# in the access log of the citizen portal, looked up, and shown in its page to the patient, signed in with the eID stub
+# as Ingrid Haugen. Run from the repository root after
 # `mvn package`, as bin/NcpClient.java runs with the libraries of the API, with Pulumi logged in to the backend of the
 # stack. Needs curl, jq and Java. The workflow deploy.yml runs it after deploying a release.
 #
@@ -34,9 +35,10 @@ retry() {
 
 idp=$(pulumi stack output identityProviderUrl)
 api=$(pulumi stack output apiUrl)
+sources=$(pulumi stack output sourcesUrl)
 portal=$(pulumi stack output portalUrl)
 # The URLs end with a slash
-idp=${idp%/} api=${api%/} portal=${portal%/}
+idp=${idp%/} api=${api%/} sources=${sources%/} portal=${portal%/}
 
 echo "Waiting for the apps"
 for url in "$idp" "$api" "$portal"; do
@@ -70,8 +72,19 @@ logged() {
 retry logged || { echo "The access log has no disclosure" >&2; exit 1; }
 echo "  $disclosures disclosures"
 
-echo "Fetching the page of the access log of $patient"
-curl -sf --max-time 120 "$portal/log?identifier=$patient" | grep -q 'ncp-se</td>' \
+echo "Signing in to the page of the access log as Ingrid Haugen, $patient"
+# As a browser would, following each redirect by hand: the portal, the identity provider, the page of the eID stub
+# where the patient is chosen, and back through the identity provider to the portal
+cookies=$(mktemp)
+get() { curl -s --max-time 120 -b "$cookies" -c "$cookies" "$@"; }
+redirect() { get -o /dev/null -w '%{redirect_url}' "$1"; }
+page=$(get "$(redirect "$(redirect "$portal/signin")")")
+choose=$(echo "$page" | grep -o 'href="[^"]*">Ingrid Haugen<' | sed 's/^href="//; s/">.*$//; s/&amp;/\&/g')
+[ -n "$choose" ] || { echo "The eID stub doesn't offer Ingrid Haugen" >&2; exit 1; }
+redirect "$(redirect "$(redirect "$sources/eid/$choose")")" > /dev/null
+echo "Fetching the page of her access log"
+get "$portal/log" | grep -q 'ncp-se</td>' \
   || { echo "The page of the access log doesn't show the disclosure" >&2; exit 1; }
+rm -f "$cookies"
 
 echo "OK"
