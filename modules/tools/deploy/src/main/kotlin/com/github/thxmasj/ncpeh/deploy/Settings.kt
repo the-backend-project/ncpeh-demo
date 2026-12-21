@@ -10,6 +10,8 @@ import com.pulumi.core.TypeShape
 ///
 /// @param images                  the images of the apps, for `linux/amd64`: local, or in a registry, which the deployment
 ///                                pulls them from
+/// @param eidSigningKey           the private RSA key, as a JWK, which the eID stub signs its ID tokens with on every
+///                                instance
 /// @param ncpJwks                 the public JWK set of ncp-se, the contact point of Sweden
 /// @param treatmentClientSecretHash the BCrypt hash of the secret of the client the treatment app signs doctors in as,
 ///                                which the identity provider imports
@@ -29,6 +31,7 @@ internal data class Settings(
   val signingKeys: Output<String>,
   val bootstrapClientSecret: Output<String>,
   val eidClientSecret: Output<String>,
+  val eidSigningKey: Output<String>,
   val treatmentClientSecret: Output<String>,
   val treatmentClientSecretHash: String,
   val citizenPortalClientSecret: Output<String>,
@@ -79,6 +82,7 @@ internal data class Settings(
       signingKeys = config.requireSecret("signingKeys"),
       bootstrapClientSecret = config.requireSecret("bootstrapClientSecret"),
       eidClientSecret = config.requireSecret("eidClientSecret"),
+      eidSigningKey = config.requireSecret("eidSigningKey"),
       treatmentClientSecret = config.requireSecret("treatmentClientSecret"),
       treatmentClientSecretHash = config.require("treatmentClientSecretHash"),
       citizenPortalClientSecret = config.requireSecret("citizenPortalClientSecret"),
