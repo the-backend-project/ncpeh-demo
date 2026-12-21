@@ -50,9 +50,9 @@ Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195
   sammendrag, fra hvilket land og med hvilket formål, hvilke nasjonale tjenester som svarte, og hva som ble utlevert,
   eller hvorfor ikke. Personopplysninger er maskert der sporet ikke trenger dem, og avslag, feil og nasjonale tjenester
   som ikke svarer, er advarsler for driften.
-- **Legen får svar selv om en tjeneste svikter.** De nasjonale tjenestene spørres med kort tidsavbrudd. En tjeneste
-  som feiler eller er treg, får ikke oppslaget til å feile: legen får det som finnes, og sammendraget sier hvilke
-  opplysninger som mangler.
+- **Legen får svar selv om en tjeneste svikter.** De nasjonale tjenestene, her stubber av Folkeregisteret,
+  Kjernejournal og Pasientens legemiddelliste, spørres med kort tidsavbrudd. En tjeneste som feiler eller er treg,
+  får ikke oppslaget til å feile: legen får det som finnes, og sammendraget sier hvilke opplysninger som mangler.
 - **Bare den som har nøkkelen, får spørre.** Kontaktpunktet i et annet land autentiserer seg med en client assertion
   signert med sin egen nøkkel, og får et tilgangstoken bundet til den nøkkelen med DPoP, slik [HelseID][helseid] krever
   av klientene sine. Et token som lekker, kan ikke brukes uten nøkkelen, og landet som spør, er det tokenet sier, ikke
@@ -65,11 +65,15 @@ Resten av README-en er for utviklere: hvordan demoen er bygget, kjøres og rulle
 
 ## Slik er den bygget
 
-Demoen er skrevet i Kotlin på bibliotekene til [The Backend Project](https://the-backend-project.github.io/backend/),
-med [HTTP-innboksen](https://the-backend-project.github.io/backend/http-inbox/),
+Demoen er skrevet i Kotlin, for Java 25, på bibliotekene til [The Backend
+Project](https://the-backend-project.github.io/backend/), med
+[HTTP-innboksen](https://the-backend-project.github.io/backend/http-inbox/),
 [HTTP-utboksen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
 [transport-kafka](https://github.com/the-backend-project/transport-kafka):
 
+- API-et er et FHIR R4-API: operasjonen `$summary` svarer med en `Bundle` av typen `document`, eller et
+  `OperationOutcome`, og `GET /metadata` med et `CapabilityStatement` (se [Endepunkter](#endepunkter)). Sammendraget
+  bygges og valideres med [HAPI FHIR](https://hapifhir.io), et Java-bibliotek.
 - Revisjonssporet er hendelsesloggen. Hvert oppslag er en entitet, der hendelsene sier hva som skjedde, og avslag,
   feil og nasjonale tjenester som ikke er tilgjengelige, er Warning-hendelser, for driftens dashbord.
 - De nasjonale tjenestene spørres med utboksforespørsler som sendes høyst én gang.
@@ -92,8 +96,8 @@ modules/apps/
                 validering av sammendragene, et bibliotek uten main-klasse
     api/        ncpeh-api: FHIR-API-et til kontaktpunktet, og migreringen av skjemaet
     database/   SQL-en som setter opp den lokale databasen, som compose.yaml kjører
-  sources/      ncpeh-sources: stubber av de nasjonale tjenestene, folkeregisteret, kjernejournalen og
-                legemiddellisten, og av eID-en som helsepersonell og pasienter logger inn med
+  sources/      ncpeh-sources: stubber av de nasjonale tjenestene, Folkeregisteret, Kjernejournal og
+                Pasientens legemiddelliste, og av eID-en som helsepersonell og pasienter logger inn med
   portal/       ncpeh-portal: innsynsloggene til en innbyggerportal, ført fra utleveringene fra API-et, som
                 pasienter logger inn på
   treatment/    ncpeh-treatment: webappen til helsepersonell i utlandet, som slår opp sammendrag gjennom API-et
@@ -230,7 +234,9 @@ backend-prosjektet](https://the-backend-project.github.io/backend/identity-provi
 DPoP, med landet i claimet `country`. API-et verifiserer tokenet mot nøklene til identitetsleverandøren, og DPoP-beviset
 i hver forespørsel, så et token som lekker, kan ikke brukes uten nøkkelen. Landet policyen sjekker, er det i tokenet,
 ikke et forespørselen oppgir. Det er de samme mekanismene som [HelseID][helseid] krever av klientene sine i den norske
-helsesektoren.
+helsesektoren. Standardene er OAuth 2.0 med client assertions etter
+[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) og DPoP etter [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449), og
+OpenID Connect for innloggingene under.
 
 Behandlingsappen logger inn helsepersonell med OpenID Connect hos identitetsleverandøren, og innbyggerportalen logger
 inn pasienter på samme måte. Identitetsleverandøren logger inn begge med en stubb av en eID, i `sources`, som viser
@@ -241,6 +247,24 @@ avviser et subjekt som ikke er et fødselsnummer, og behandlingsappen avviser et
 ingenting mellom forespørslene i en innlogging, så enhver av instansene dens, også en som startet underveis, kan fullføre
 den: en kode bærer det token-forespørselen sjekkes mot, kryptert med en nøkkel avledet av hemmeligheten til
 identitetsleverandøren hos stubben, og ID-tokenene signeres med en nøkkel hver instans får, `EID_SIGNING_KEY`.
+
+Utover tokenene svarer demoen på flere av risikoene i [OWASP Top 10](https://owasp.org/Top10/):
+
+- **Tilgangskontroll.** Landet policyen sjekker, er det i tokenet. Portalen viser en pasient bare loggen til
+  fødselsnummeret i ID-tokenet, og behandlingsappen avviser en innbygger.
+- **Injeksjon og XSS.** Narrativene i et sammendrag kommer fra et annet lands kontaktpunkt og vises i legens
+  nettleser, så behandlingsappen stoler ikke på dem: den parser dem som XML, avviser en DTD, og bygger dem opp igjen av
+  teksten, escapet, og noen få elementer uten attributter, i stedet for å filtrere dem. Sidene har en Content Security
+  Policy uten script. Portalen escaper det den viser.
+- **Logging og overvåking.** Hvert oppslag etterlater et revisjonsspor i hendelsesloggen, der personopplysninger er
+  maskert der sporet ikke trenger dem, og avslag og feil er Warning-hendelser for driften. En forespørsel som sendes på
+  nytt med samme `X-Request-Id`, får det samme svaret, uten en ny utlevering.
+- **Integriteten til programvaren.** Maven sjekker hver avhengighet og plugin mot sjekksummene i
+  `.mvn/checksums/checksums.sha256`, og CI feiler på en som mangler. FHIR-pakkene validatoren laster, lastes ned med
+  SHA-256-summene sine i POM-en.
+- **Hemmeligheter og nettverk.** Nøklene genereres lokalt og committes ikke. I Azure leser appene hemmelighetene sine
+  fra Key Vault, stackens hemmeligheter er kryptert med en nøkkel der, og appene når databasen gjennom et privat
+  endepunkt i det virtuelle nettverket.
 
 ## MyHealth@EU i dag
 
@@ -345,6 +369,35 @@ CI bygger hvert image i en egen jobb, i quick build mode (`-Ob`), og en siste jo
 `bin/check-compose.sh`. Jar-ene er like byte for byte fra ett bygg til det neste, siden POM-en setter
 `project.build.outputTimestamp`, så et image tas vare på i cachen til GitHub Actions under en hash av `Dockerfile`,
 jar-ene og opsjonene til `native-image`, og bygges bare på nytt når en av dem endres.
+
+## Testing
+
+`mvn verify` tester mot en ekte SQL Server og en ekte Kafka-broker, ikke mot mocks av dem, og CI kjører det for hver
+pull request, med de samme skriptene som starter dem lokalt. Testene går på flere nivåer:
+
+| Hva | Tester |
+|---|---|
+| Hele forespørselen om et sammendrag, gjennom API-et, med stubbene av de nasjonale tjenestene og tokener testen utsteder selv: hele, delvise, avslåtte og ugyldige sammendrag, en tjeneste som feiler eller er for treg, en forespørsel som sendes på nytt, tokener uten DPoP, scope eller land, og utleveringen publisert til Kafka | `NcpehTest` |
+| Leveringen av en utlevering til portalen over HTTP, med et tilgangstoken fra `private_key_jwt`, på nytt til portalen tar den | `NcpehPortalTest` |
+| Sammenstillingen og omkodingen av sammendraget fra hver pasient i stubbene, og valideringen mot profilene i European Patient Summary, også av eksempelet til HL7 Europe | `AssemblerTest`, `SummaryValidatorTest`, `PackageValidationSupportTest` |
+| Stubbene: pasientene, tjenestene som feiler eller svarer for sent, og innloggingen med eID-stubben med authorization code flow og PKCE, også over to instanser | `SourcesTest` |
+| Behandlingsappen og innbyggerportalen: innlogging, sesjoner og utlogging, hvem som avvises, sanering av narrativene, og innsynsloggen, ført i rekkefølge og én gang for hver utlevering, fra Kafka, fra Kafka-triggeren i Azure Functions og over HTTP | `TreatmentTest`, `PagesTest`, `PortalTest`, `PortalFunctionsTest`, `PortalHttpTest` |
+| Utrullingen til Azure, under Pulumis mocks: hva hver app får, nettverket, databasen og konfigurasjonen av stacken `demo` | `DeployTest`, `AppsTest`, `ConfigurationTest` |
+
+To sjekker kjører hele kjeden, med de native imagene og identitetsleverandøren til backend-prosjektet:
+`bin/check-compose.sh` i Compose, som CI kjører for hver pull request (se [Kjøring](#kjøring)), og
+`bin/check-azure.sh` i stacken i Azure, som hver utrulling fra `deploy.yml` feiler uten (se [Utrulling av en
+release](#utrulling-av-en-release)). Begge ber om et sammendrag som `ncp-se`, og ser utleveringen i pasientens
+innsynslogg, på siden pasienten logger inn på med eID-stubben. `bin/check-compose.sh` logger også inn som lege i
+behandlingsappen og slår opp et sammendrag.
+
+## Arbeidsmåte
+
+Arbeidet er delt i issues på [prosjektbrettet](https://github.com/orgs/the-backend-project/projects/1), og hver issue
+løses i en gren og en pull request av sin egen, som lukker den. `main` tar bare imot endringer gjennom pull requests,
+etter review, og når bygget og testene over har gått gjennom. README-en holdes i takt med koden i den samme pull
+requesten, på norsk og engelsk. En release lages fra `main` (se [Utgivelser](#utgivelser)), og rulles ut av en workflow
+som sjekker at den svarer.
 
 ## Utgivelser
 
