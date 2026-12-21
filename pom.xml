@@ -9,7 +9,7 @@
   <parent>
     <groupId>com.github.thxmasj.backend</groupId>
     <artifactId>backend-parent</artifactId>
-    <version>0.6.0</version>
+    <version>0.6.2</version>
     <relativePath/>
   </parent>
 
@@ -23,7 +23,7 @@
   </modules>
 
   <properties>
-    <backend.version>0.6.0</backend.version>
+    <backend.version>0.6.2</backend.version>
     <transport-kafka.version>0.3.1</transport-kafka.version>
     <deploy-azure.version>0.8.2</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
@@ -109,6 +109,23 @@
       <dependency>
         <groupId>com.github.thxmasj.backend</groupId>
         <artifactId>diagram</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <!-- The libraries of the backend project that transport-kafka uses, at backend.version rather than the version
+           transport-kafka was built with, which may be older, so that the apps have one version of each -->
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>core</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>transport-inbox</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>transport-outbox</artifactId>
         <version>${backend.version}</version>
       </dependency>
       <dependency>

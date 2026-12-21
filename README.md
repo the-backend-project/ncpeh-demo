@@ -209,6 +209,10 @@ bin/start-kafka.sh   # Kafka on port 19092, for the tests
 mvn verify
 ```
 
+The backend libraries are all at `backend.version`, also those the Kafka transport uses, `core`, `transport-inbox` and
+`transport-outbox`, which the POM manages, as a release of transport-kafka may be built with an older release of the
+backend project than ncpeh-demo uses.
+
 After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`.
 
 HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
