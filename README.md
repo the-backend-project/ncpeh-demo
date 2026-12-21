@@ -37,8 +37,8 @@ I Azure skalerer appene til null og databasen pauser, så den første forespørs
 URL-ene er de til stacken `demo`, som [`deploy.yml`](#utrulling-av-en-release) ruller ut hver release til.
 
 Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
-[HTTP-inboxen](https://the-backend-project.github.io/backend/http-inbox/),
-[HTTP-outboxen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
+[HTTP-innboksen](https://the-backend-project.github.io/backend/http-inbox/),
+[HTTP-utboksen](https://the-backend-project.github.io/backend/http-outbox/) og Kafka-transporten i
 [transport-kafka](https://github.com/the-backend-project/transport-kafka). Dette viser den:
 
 - **Hendelsesloggen er revisjonssporet.** Hver forespørsel om et sammendrag er en entitet, der hendelsene sier hvem som
@@ -46,13 +46,13 @@ Den er skrevet i Kotlin på bibliotekene til The Backend Project, med
   svarte, og hva som ble utlevert, eller hvorfor ikke. Personopplysninger er maskert i hendelsene der loggen ikke
   trenger dem. Avslag, feil og en nasjonal tjeneste som ikke er tilgjengelig, er Warning-hendelser, for driftens
   dashbord.
-- **En lege i utlandet venter.** De nasjonale tjenestene spørres med outbox-forespørsler som sendes høyst én gang, med
+- **En lege i utlandet venter.** De nasjonale tjenestene spørres med utboksforespørsler som sendes høyst én gang, med
   kort tidsavbrudd. En tjeneste som feiler eller er treg, får ikke sammendraget til å feile: seksjonene sier at
   opplysningene ikke er tilgjengelige.
 - **Pasienten ser hvem som har sett**, som artikkel 9 i EHDS-forordningen gir dem rett til. Hver utlevering publiseres
-  til Kafka av Kafka-outboxen, og en innbyggerportal konsumerer dem med Kafka-inboxen til en innsynslogg for hver
+  til Kafka av Kafka-utboksen, og en innbyggerportal konsumerer dem med Kafka-innboksen til en innsynslogg for hver
   pasient, som den viser pasienten, innlogget med eID, på en side. I Azure leverer API-et dem i stedet til portalen over
-  HTTP, med HTTP-outboxen, slik at utrullingen slipper en Kafka-broker (se [Utleveringer](#utleveringer)).
+  HTTP, med HTTP-utboksen, slik at utrullingen slipper en Kafka-broker (se [Utleveringer](#utleveringer)).
 
 ## Moduler
 
@@ -88,7 +88,7 @@ publiserer og svarer.
 
 Helsepersonell i et annet land spør sitt eget lands kontaktpunkt om sammendraget til en norsk pasient, og det spør
 Norges, dette, med `GET /Patient/$summary?identifier=…`. Forespørselen er en entitet av typen `Patient summary request`,
-en inbox-forespørsel deduplisert på meldings-id-en:
+en innboksforespørsel deduplisert på meldings-id-en:
 
 ![Tilstandene til en forespørsel om et sammendrag](docs/images/com.github.thxmasj.ncpeh.PatientSummaryRequest.svg)
 
@@ -107,7 +107,7 @@ en inbox-forespørsel deduplisert på meldings-id-en:
    - `Summary invalid`: det sammensatte sammendraget validerer ikke mot profilene, og utleveres ikke (500).
 
 Forespørselen besvares når den når Disclosed, Refused eller Failed. Svarene fra de nasjonale tjenestene tas vare på i
-hendelsene til forespørselen, som sammendraget settes sammen av, og maskeres i hendelsene til outbox-forespørslene, som
+hendelsene til forespørselen, som sammendraget settes sammen av, og maskeres i hendelsene til utboksforespørslene, som
 bare ville gjentatt dem.
 
 Entitetstypene til API-et, og hendelsene som fører fra den ene til den andre:
@@ -141,16 +141,16 @@ sekunder mens de parses. Etter det tar sammendragene en brøkdel av et sekund.
 
 En utlevering publiseres til topicen `ncpeh.disclosures`, med pasientens identifikator som nøkkel, slik at utleveringene
 for en pasient ligger i rekkefølge på én partisjon. Den sier hvem som så sammendraget, fra hvilket land og med hvilket
-formål, og hvilke seksjoner det hadde, uten helseopplysninger. Headeren `message-id`, som outboxen beholder når den
+formål, og hvilke seksjoner det hadde, uten helseopplysninger. Headeren `message-id`, som utboksen beholder når den
 sender en record på nytt, lar konsumenten deduplisere den.
 
 Innbyggerportalen fører hver utlevering i pasientens innsynslogg, en entitet som opprettes med den første, og svarer
 med loggen på `GET /patients/{identifier}/disclosures`. Den konsumerer utleveringene med en egen konsument, eller, i
 Azure Functions med `disclosures` satt til `kafka`, der den skalerer til null og konsumenten ville stoppet med den,
 konsumerer Functions-verten dem med Kafka-triggeren til funksjonen som er navngitt i `DISCLOSURES_FUNCTION`, og poster
-dem til portalen, som tar dem inn i den samme Kafka-inboxen med `KafkaTriggerFilter` fra transport-kafka (se
-[Utrulling til Azure](#utrulling-til-azure)). En pasient hvis sammendrag aldri er utlevert, har ingen logg, og
-oppslaget besvares med 400 Bad Request, slik HTTP-inboxen svarer på enhver forespørsel om en entitet som ikke finnes.
+dem til portalen, som tar dem inn i den samme Kafka-innboksen med `KafkaTriggerFilter` fra transport-kafka (se
+[Utrulling til Azure](#utrulling-til-azure)). En pasient hvis sammendrag aldri er utlevert, har ingen logg, og oppslaget
+besvares med 400 Bad Request, slik HTTP-innboksen svarer på enhver forespørsel om en entitet som ikke finnes.
 
 Portalen viser også pasienten sin egen logg på en side, på `/log`, ren HTML laget på serveren, uten skript.
 Pasienten logger inn med OpenID Connect hos identitetsleverandøren, som klienten `citizen-portal`, som logger dem inn
@@ -163,7 +163,7 @@ helsepersonellet med rolle og organisasjon, formålet og seksjonene som ble utle
 pasient uten utleveringer får en melding om det.
 
 Uten Kafka, som i Azure som standard, leverer API-et hver utlevering til portalen med `PUT /disclosures/{request}`, en
-forespørsel fra HTTP-outboxen som sendes minst én gang: på nytt, med backoff, til portalen svarer med 2xx, i høyst et
+forespørsel fra HTTP-utboksen som sendes minst én gang: på nytt, med backoff, til portalen svarer med 2xx, i høyst et
 døgn. Den autentiserer seg med et tilgangstoken med scopet `disclosures`, som den får fra identitetsleverandøren som en
 egen klient, `ncpeh-api`, med en client assertion signert med nøkkelen sin (`private_key_jwt`). Portalen dedupliserer
 leveringene på id-en til forespørselen, og fører utleveringen slik den fører en fra Kafka. Forespørselen får vite når
@@ -354,7 +354,7 @@ Function appene er integrert med ett virtuelt nettverk, der databasen har et pri
 utleveringene til portalen over HTTP (se [Utleveringer](#utleveringer)), siden en Kafka-broker ville kostet en fast
 pris. Med innstillingen `disclosures` satt til `kafka` går de i stedet gjennom [Event
 Hubs](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview), som snakker Kafka: API-et
-publiserer dem med Kafka-outboxen, som i Compose, og Functions-verten til portalen konsumerer dem med en Kafka-trigger.
+publiserer dem med Kafka-utboksen, som i Compose, og Functions-verten til portalen konsumerer dem med en Kafka-trigger.
 Les README-en til deploy-azure for hva den ruller ut for hver app, og hvordan.
 
 ![Utrullingen til Azure](docs/images/deployment.svg)
@@ -413,7 +413,7 @@ dokumentasjon. Tegn det på nytt etter å ha endret utrullingen.
 |---|---|---|---|
 | Stubbene | Ingen | Sin egen, som utsteder for eID-stubben | |
 | Identitetsleverandøren | `identity_provider` | eID-stubben, som den logger inn leger og pasienter med, og behandlingsappen og innbyggerportalen, der den importerer klientene med redirect-URI-ene | |
-| API-et | `ncpeh` | Identitetsleverandøren, de nasjonale tjenestene og innbyggerportalen | Leverer dem til portalen over HTTP som `ncpeh-api`, eller publiserer dem til Event Hubs med Kafka-outboxen |
+| API-et | `ncpeh` | Identitetsleverandøren, de nasjonale tjenestene og innbyggerportalen | Leverer dem til portalen over HTTP som `ncpeh-api`, eller publiserer dem til Event Hubs med Kafka-utboksen |
 | Behandlingsappen | `ncpeh_treatment` | Identitetsleverandøren og API-et | |
 | Innbyggerportalen | `ncpeh_portal` | Identitetsleverandøren, og sin egen, der `/callback` er redirect-URI-en | Tar dem fra API-et, eller fra Functions-verten sin, som konsumerer dem fra Event Hubs med en Kafka-trigger |
 
