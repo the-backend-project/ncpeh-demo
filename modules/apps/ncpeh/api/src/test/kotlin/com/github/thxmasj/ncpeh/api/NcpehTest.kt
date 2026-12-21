@@ -31,6 +31,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.common.serialization.StringDeserializer
 import org.assertj.core.api.Assertions.assertThat
@@ -73,6 +74,9 @@ class NcpehTest {
     val port = java.net.ServerSocket(0).use { it.localPort }
     url = "http://localhost:$port"
     running = Ncpeh.start(Config.fromEnvironment(environment("testlogin", "Please_hide_me!", port)))
+    // The summaries are answered within the server's response timeout however busy the machine is, as the profiles
+    // are parsed by then
+    running.warmUp.get(5, TimeUnit.MINUTES)
     consumer = KafkaConsumer<String, String>(mapOf(
       "bootstrap.servers" to "localhost:19092",
       "group.id" to schema,
