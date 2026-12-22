@@ -438,8 +438,10 @@ bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjo
 
 Imagene bygges parallelt, i én jobb hver, og sammendraget av releasens kjøring lister digesten til hvert image, som en
 utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Workflowen `deploy.yml` ruller ut en release
-til Azure (se [Utrulling av en release](#utrulling-av-en-release)). Feiler et image å bygge, kjør de feilede jobbene
-i kjøringen på nytt, som bare bygger og pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
+til Azure (se [Utrulling av en release](#utrulling-av-en-release)). En push som ghcr.io avviser, prøves på nytt opptil
+tre ganger, 30, 60 og 90 sekunder senere, siden ghcr.io avviser den første pushen av en ny pakke mens den setter opp
+pakken. Feiler et image likevel å bygge eller pushe, kjør de feilede jobbene i kjøringen på nytt, som bare bygger og
+pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
 tokenet til workflowen kan ikke endre det, så etter den første releasen gjør en eier av organisasjonen hver av de fire
 pakkene offentlige, under Package settings, Danger Zone, Change visibility, som for imagene til backend-prosjektet.
 
