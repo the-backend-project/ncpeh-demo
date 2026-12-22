@@ -101,8 +101,8 @@ modules/apps/
                 sign in to
   treatment/    ncpeh-treatment: the web app of a health professional abroad, which looks up summaries through the API
 modules/tools/
-  diagrams/     ncpeh-diagrams: draws the diagrams of the entity types below into docs/images, run by
-                bin/draw-diagrams.sh
+  diagrams/     ncpeh-diagrams: draws the diagrams of the entity types below, and the sequence diagram of a
+                summary request from docs/summary-request.puml, into docs/images, run by bin/draw-diagrams.sh
   deploy/       ncpeh-deploy: the Pulumi program deploying the demo to Azure Functions, see Deploying to Azure, which
                 also draws its deployment diagram
 ```
@@ -112,9 +112,32 @@ contact point publishes and answers.
 
 ## A summary request
 
+A doctor in Sweden signs in to the treatment app, and looks up the summary of a Norwegian patient, across the systems
+of the demo:
+
+![A doctor signing in and asking for a patient summary](docs/images/summary-request.svg)
+
+1. **Sign-in.** The treatment app signs the doctor in at the identity provider, by the authorization code flow with
+   PKCE, and the identity provider signs them in with the eID stub. The treatment app redeems the code for an ID token,
+   and keeps a session cookie.
+2. **Token.** The treatment app gets an access token as the contact point of Sweden, the client `ncp-se`, with a client
+   assertion and DPoP. It gets it in the background, ahead of the lookups, and the next one before it expires.
+3. **Summary request.** The treatment app asks the API, with the token, a DPoP proof, and the doctor and the purpose
+   in headers (see [Endpoints](#endpoints)). The API verifies the token against the identity provider's keys, and the
+   proof.
+4. **National services.** The API asks the population register, then the core health record and the medication list
+   at once, and answers with the summary it assembles from them.
+5. **Disclosure.** After the answer, the API publishes the disclosure to Kafka, or delivers it to the citizen portal
+   over HTTP with an access token of its own (see [Disclosures](#disclosures)).
+
+The diagram leaves out the refusals and failures, which the state diagram below shows. It is written by hand, in
+`docs/summary-request.puml`, as the event logs of the API don't see the sign-in or the other systems, and drawn by
+`bin/draw-diagrams.sh`.
+
 A health professional in another country asks their own country's contact point for the summary of a Norwegian
-patient, which asks Norway's, this one, with `GET /Patient/$summary?identifier=…`. The request is an entity of the type
-`Patient summary request`, an inbox request deduplicated on its message id:
+patient, which asks Norway's, this one, with `GET /Patient/$summary?identifier=…`, as the treatment app does above. In
+the API, the request is an entity of the type `Patient summary request`, an inbox request deduplicated on its message
+id:
 
 ![The states of a patient summary request](docs/images/com.github.thxmasj.ncpeh.PatientSummaryRequest.svg)
 
@@ -301,7 +324,8 @@ The backend libraries are all at `backend.version`, also those the Kafka transpo
 `transport-outbox`, which the POM manages, as a release of transport-kafka may be built with an older release of the
 backend project than ncpeh-demo uses.
 
-After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`.
+After changing the entity types, the deployment to Azure, or `docs/summary-request.puml`, draw the diagrams again with
+`bin/draw-diagrams.sh`.
 
 HAPI FHIR, which validates the summaries, ships no reachability metadata for a native image, so the domain module
 carries it. `FhirModelFeature` registers the FHIR R4 and R5 model for reflection when the image is built, all of it,

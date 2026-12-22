@@ -1,0 +1,106 @@
+@startuml
+' A doctor in Sweden signing in to the treatment app and looking up the summary of a Norwegian patient, across the
+' systems of the demo. Written by hand, as the event logs of the API don't see the sign-in or the other systems, and
+' drawn to docs/images/summary-request.svg, with the colours of the other diagrams, by bin/draw-diagrams.sh. The
+' refusals and failures are left out: the state diagram of a patient summary request shows them.
+skinparam backgroundColor transparent
+skinparam participant {
+  BackgroundColor #9bb08a
+  BorderColor #4b5320
+}
+skinparam sequence {
+  LifeLineBorderColor #4b5320
+  LifeLineBackgroundColor #9bb08a
+  GroupBorderColor #8a9a5b
+  GroupBackgroundColor #9bb08a
+  DividerBackgroundColor #9bb08a
+  DividerBorderColor #4b5320
+  BoxBorderColor #8a9a5b
+  BoxBackgroundColor transparent
+}
+skinparam note {
+  BackgroundColor #e3e8d0
+  BorderColor #4b5320
+}
+hide footbox
+
+participant "Doctor's browser" as Browser
+participant "Treatment app\n(ncp-se)" as Treatment
+participant "Identity provider" as IdP
+participant "eID stub" as Eid
+participant "API" as Api
+box "National services' stubs"
+participant "Population\nregister" as Register
+participant "Core health\nrecord" as Record
+participant "Medication\nlist" as Medications
+end box
+participant "Kafka" as Kafka
+participant "Citizen portal" as Portal
+
+== 1. Sign-in ==
+
+Browser -> Treatment: GET /signin
+Treatment --> Browser: 302 to /authorize, with state,\nnonce and PKCE challenge, and a\ncookie with the secret of the sign-in
+Browser -> IdP: GET /authorize?client_id=treatment&…
+IdP --> Browser: 302 to the eID's /authorize, with PKCE
+Browser -> Eid: GET /eid/authorize
+Eid --> Browser: The doctors and citizens to sign in as
+note right of Browser: The doctor chooses one, with no password
+Browser -> Eid: GET /eid/authorize/choose
+Eid --> Browser: 302 to /callback?code=…
+Browser -> IdP: GET /callback?code=…
+IdP -> Eid: POST /eid/token, the code and\nPKCE verifier, as the client idp
+Eid --> IdP: ID token of the doctor
+IdP --> Browser: 302 to the treatment app's\n/callback?code=…&state=…
+Browser -> Treatment: GET /callback?code=…&state=…, with the cookie
+Treatment -> IdP: POST /token, grant_type=authorization_code,\nthe code and PKCE verifier, as the client\ntreatment
+IdP --> Treatment: ID token and access token
+note over Treatment: Verifies the ID token and its nonce,\nand refuses a citizen
+Treatment --> Browser: 302 to /, with a session cookie
+
+== 2. Token ==
+
+note over Treatment, IdP: In the background, ahead of the lookups:\nagain 10 seconds before the token expires
+Treatment -> IdP: POST /token, grant_type=client_credentials,\nscope=patient-summary, a client assertion\nof ncp-se signed with its key, and a DPoP proof
+IdP --> Treatment: Access token of type DPoP, bound to\nthe key of the proof, with the claim\ncountry=SE
+
+== 3. Summary request ==
+
+Browser -> Treatment: GET /summary?identifier=14835840264, with the session cookie
+activate Treatment
+Treatment -> Api: GET /Patient/$summary?identifier=urn:oid:2.16.578.1.12.4.1.4.1|14835840264\nAuthorization: DPoP <token>, DPoP: <proof>, X-Request-Id,\nX-Professional-Id, -Name, -Role, X-Purpose-Of-Use: TREAT
+activate Api
+note over Api: Verifies the token with the identity provider's keys,\nand the proof, and checks the country of the token\nand the purpose against the policy
+
+== 4. National services ==
+
+Api -> Register: GET /Patient?identifier=…
+Register --> Api: The patient, who hasn't opted out
+group At once
+Api -> Record: GET /critical-information?identifier=…
+Api -> Medications: GET /MedicationStatement?identifier=…
+Record --> Api: Allergies, problems and alerts
+Medications --> Api: Medications
+end
+note over Api: Assembles the summary, transcodes the problems\nfrom ICPC-2 to ICD-10, and validates it against\nthe European Patient Summary profiles
+Api --> Treatment: 200, the summary, a FHIR Bundle of type document
+deactivate Api
+Treatment --> Browser: The summary, with its narratives rebuilt as safe HTML
+deactivate Treatment
+
+== 5. Disclosure, after the answer ==
+
+group Kafka, as in Compose
+Api ->> Kafka: The disclosure, to ncpeh.disclosures,\nkeyed by the patient's identifier
+Kafka ->> Portal: Consumed into the\npatient's access log
+end
+group HTTP, as on Azure by default
+note over IdP, Api: In the background, as in step 2
+Api -> IdP: POST /token, grant_type=client_credentials,\nscope=disclosures, a client assertion\nof ncpeh-api signed with its key
+IdP --> Api: Access token
+Api ->> Portal: PUT /disclosures/{request},\nwith the access token
+Portal --> Api: 2xx, logged in the\npatient's access log
+note right of Api: Sent again, with a backoff,\nuntil the portal answers with 2xx
+end
+
+@enduml
