@@ -636,6 +636,7 @@
 90ea531731508eea75ff9295141c508d7f9a53d1a05f45b80f8f4999521426ef  net/bytebuddy/byte-buddy-parent/1.18.3/byte-buddy-parent-1.18.3.pom
 91359b2cba15324405169d1e2d1ef4b2d016e394d6eae58677c4f0f87f33cb87  io/vavr/vavr-parent/0.10.2/vavr-parent-0.10.2.pom
 91526ee66327c7f50fbb25bd41bfcb916e284414b868e31d50a23004bd7deea7  org/codehaus/plexus/plexus/17/plexus-17.pom
+915e2e2c5b281cb553036c9269d2b59da2e3b08dd577d7c782d4a6a4df632259  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.pom
 9168a03141d8fc7eda21a2360d83cc0412bcbb1d6204d992bd48c2573cb3c6b8  org/apache/commons/commons-compress/1.26.2/commons-compress-1.26.2.jar
 91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff  javax/inject/javax.inject/1/javax.inject-1.jar
 91f7a33096ea69bac2cbaf6d01feb934cac002c48d8c8cfa9c240b40f1ec21df  org/apache/apache/19/apache-19.pom
@@ -760,6 +761,7 @@ a9e19d74f40e123de36c701a525220dabe5e3235436547db7a4fd3c098b7d50b  org/commonmark
 a9eee9d59ac787f9c379ec4f37af7e04f8d62161a1e602a4274014d0dc41b0cb  org/apache/velocity/velocity-engine-core/2.4/velocity-engine-core-2.4.pom
 aa254b373b6f6d46bc9dca86331b072a8ab86eb25ea9921fd439618392e98a16  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.pom
 aa66faa11c11b900d099bfef0ee9fe8485d7e7fc74e87193e1f74572ed9587c5  org/apache/maven/shared/maven-shared-components/42/maven-shared-components-42.pom
+aa6ec1323b59fccdee8403f47ffd2829fa2c29d823c61958caaddf0c0d4bd4cc  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.jar
 aafc90ce29fe79bc6a0aeafb2bf6bdeaf979a1b8211493428a2290228170355d  org/codehaus/plexus/plexus-io/3.4.2/plexus-io-3.4.2.pom
 ab19e900abf9030a37f8323e5aceba58d40af88e3b52a058b8e03de48235ca77  jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1.pom
 ab2a8715570438a2e4164d85ad3e8d489eabc38ea5093c2eb8ab7f58403535b5  org/codehaus/plexus/plexus-interpolation/1.28/plexus-interpolation-1.28.jar
@@ -962,7 +964,6 @@ d82408269aada2eb1521ee8ff17f7c67333684f8ed2a09a9e35badd2e7575957  org/apache/mav
 d8531a746c988f7f68ed5f188cdea945006aea993ec5df9e524e0d27d61491da  org/mockito/mockito-bom/4.11.0/mockito-bom-4.11.0.pom
 d854f79a86be682184cf1d7f721fa74483dc7234a8434172ccf843036a344f98  io/opentelemetry/opentelemetry-bom/1.62.0/opentelemetry-bom-1.62.0.pom
 d8ddc436506a6d2288bcb0cc12c0257793005af1ae67c53d7d7c6c1fd59d82af  eu/maveniverse/maven/domtrip/domtrip-maven/1.5.1/domtrip-maven-1.5.1.jar
-d8fb9aae4afe3d7c9f87cfbc44556710385b331443a4e41ce9de215c3bbc4b86  com/github/thxmasj/backend/deploy/deploy-azure/0.9.1/deploy-azure-0.9.1.pom
 d91319771d4c2cff275970e84c12060b6b89c07d336e6c7f0419d54e6a80c30e  ca/uhn/hapi/fhir/hapi-fhir-caching-caffeine/9.0.1/hapi-fhir-caching-caffeine-9.0.1.jar
 d931cf99cfd3554d322809df03c43ef897082cd480d6ff91b44d8f067ca324c8  org/slf4j/slf4j-parent/2.0.20/slf4j-parent-2.0.20.pom
 d982ea53e3fbcc2bb9c86e0aa19e8627034cf4a03f321e2391a3f8dc6dd9be59  io/github/resilience4j/resilience4j-core/1.7.1/resilience4j-core-1.7.1.pom
@@ -1049,7 +1050,6 @@ eefb37e49eef91cd53d741dd128c24334af01976cd9f305345ce6504152967a5  com/github/thx
 ef36d72e1d5cc6d616079019f364fac2cba75f8f8d9b15abfe89079291fe7a22  io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar
 ef608b83c3bb6c8e3e6b3beaa38842ba15963b46495e4af91b0746c8b750f3b9  org/tukaani/xz/1.10/xz-1.10.pom
 efcd7c7d176a62756017f27546761493260b1edff6758b8658ce1a963aa1d685  io/opentelemetry/opentelemetry-exporter-sender-okhttp/1.40.0/opentelemetry-exporter-sender-okhttp-1.40.0.pom
-efe32a253692818a92bf391be3ce5232cd7743ff4e21ae71c2b7f73d089a50f2  com/github/thxmasj/backend/deploy/deploy-azure/0.9.1/deploy-azure-0.9.1.jar
 f02a95fa1a5e95edb3ed859fd0fb7df709d121a35290eff8b74dce2ab7f4d6ed  com/google/j2objc/j2objc-annotations/2.8/j2objc-annotations-2.8.jar
 f05712f423813d1ff5ba7cef15f2497f7e1079fcfb96b7943c0e83160334fe07  com/github/thxmasj/backend/diagram/0.5.0/diagram-0.5.0.pom
 f0eee932bfb246b0dfbebc089261364c603dbadead18fc55fd6342c17c56f34c  org/bouncycastle/bc-jdk18on-bom/1.84/bc-jdk18on-bom-1.84.pom
