@@ -706,6 +706,18 @@ behandlingsappen, gjennom identitetsleverandøren og eID-stubben, og slått opp 
 identitetsleverandøren kjørte mens den pausede databasen våknet, noe som tok 52 s. Appene nådde databasen gjennom det
 private endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hverandre.
 
+Etter at appene hadde vært uten forespørsler en stund, ba `bin/measure-azure-cold-start.sh` om sammendrag slik
+kontaktpunktet i Sverige gjør, uten behandlingsappen. Med databasen oppe, etter 10 minutter, tok tokenet 3,5 s, og det
+første sammendraget 8,9 s: omtrent 3 s gikk til at Flex Consumption startet en instans av API-et og Functions-verten
+dens, 1 s til at API-et begynte å lytte, og 4,8 s til oppvarmingen av validatoren, som sammendraget ventet på (se
+[Begrensninger](#begrensninger)). Med databasen pauset ventet identitetsleverandøren omtrent 50 s på at den våknet, og
+det første sammendraget tok deretter 10–14 s, noe en klient med kortere tidsavbrudd gir opp før. Senere sammendrag tok
+0,5–0,9 s. Instansen av API-et brukte, med Functions-verten, omtrent 1 GB av de 4096 MB i `apiInstanceMemory`. En gratis
+database pauser etter 60 minutter uten tilkoblinger; uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
+databasen i gang, til prisen for beregningen. [#82](https://github.com/the-backend-project/ncpeh-demo/issues/82) handler
+om å korte ned kaldstarten, og å bygge den oppvarmede validatoren inn i native imaget, neste steg i
+[#44](https://github.com/the-backend-project/ncpeh-demo/issues/44), ville tatt oppvarmingen ut av den.
+
 ## Begrensninger
 
 - **Ikke MyHealth@EU slik det er i drift i dag.** Se [MyHealth@EU i dag](#myhealtheu-i-dag).
@@ -715,11 +727,15 @@ private endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hve
   enn én gang innen de 60 sekundene den varer, noe en ekte eID må avvise.
 - **Omkodingen** mapper bare de få ICPC-2-kodene til pasientene i demoen, fra en tabell i koden i stedet for en
   terminologiserver.
-- **Et sammendrag rett etter starten er tregere**: validatoren varmes opp etter at API-et har begynt å lytte, noe som
-  tar rundt 3 s på JVM-en, og 6 s i native imaget på 4 kjerner, omtrent halvparten av det til at HAPI FHIR parser alle
-  definisjonene i FHIR R4 selv for å finne typene. Selve API-et starter på omtrent et sekund. Et sammendrag som
-  etterspørres i mellomtiden, venter på det som gjenstår å parse. Dette betyr noe der API-et startes ved behov, som i
-  Azure Functions.
+- **Et sammendrag rett etter starten er tregere**: validatoren varmes opp etter at API-et har begynt å lytte, omtrent
+  halvparten av det til at HAPI FHIR parser alle definisjonene i FHIR R4 selv for å finne typene. I Compose, i native
+  imaget en release bygger, lytter API-et etter omtrent et sekund, og oppvarmingen tar 2,4–3,0 s, med 1 CPU som med 12,
+  siden den kjører på én tråd, og omtrent 5,5 s med 512 MB, der den har for lite minne. På JVM-en tar den 3–4 s. Et
+  sammendrag som etterspørres så snart API-et svarer på `/health`, venter på det som gjenstår å parse, og besvares når
+  oppvarmingen er ferdig, etter 2,7–5,4 s, eller 8 s med 1 CPU og 512 MB. Når API-et er varmt, tar et sammendrag
+  0,2–1,1 s, det første som de senere, og API-et bruker omtrent 550 MB. Dette betyr noe der API-et startes ved behov,
+  som i Azure Functions, der oppvarmingen tok 4,3–4,8 s, og det første sammendraget etter en kaldstart 9–14 s (se
+  [Prøvd i Azure](#prøvd-i-azure)).
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
 

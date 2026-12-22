@@ -705,6 +705,18 @@ identity provider and the eID stub, and looked up a summary, and the identity pr
 database resumed, which took 52 s. The apps reached the database through its private endpoint, their Key Vault
 references, and each other's public URLs.
 
+Once the apps had had no requests for a while, `bin/measure-azure-cold-start.sh` asked for summaries as the contact
+point of Sweden, without the treatment app. With the database online, after 10 minutes, the token took 3.5 s, and the
+first summary 8.9 s: about 3 s went to Flex Consumption starting an instance of the API and its Functions host, 1 s to
+the API starting to listen, and 4.8 s to the warm-up of the validator, which the summary waited for (see [Gaps](#gaps)).
+With the database paused, the identity provider waited about 50 s for it to resume, and the first summary then took
+10–14 s, which a client with a shorter timeout gives up before. Later summaries took 0.5–0.9 s. The API's instance, with
+its Functions host, used about 1 GB of the 4096 MB of `apiInstanceMemory`. A free database pauses after 60 minutes
+without connections; without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the
+price of its compute. [#82](https://github.com/the-backend-project/ncpeh-demo/issues/82) is about shortening the cold
+start, and building the warmed validator into the native image, the next step in
+[#44](https://github.com/the-backend-project/ncpeh-demo/issues/44), would take the warm-up out of it.
+
 ## Gaps
 
 - **Not MyHealth@EU as it runs today.** See [MyHealth@EU today](#myhealtheu-today).
@@ -714,10 +726,14 @@ references, and each other's public URLs.
   more than once within its 60 seconds, which a real eID must refuse.
 - **Transcoding** maps only the few ICPC-2 codes of the demo's patients, from a table in the code rather than a
   terminology server.
-- **A summary right after the start is slower**: the validator is warmed up after the API starts listening, which
-  takes around 3 s on the JVM, and 6 s in the native image on 4 cores, about half of it HAPI FHIR parsing all of FHIR
-  R4's own definitions to find its types. The API itself starts in about a second. A summary asked for in the meantime
-  waits for what is still to be parsed. This matters where the API is started on demand, as in Azure Functions.
+- **A summary right after the start is slower**: the validator is warmed up after the API starts listening, about half
+  of it HAPI FHIR parsing all of FHIR R4's own definitions to find its types. In Compose, in the native image a release
+  builds, the API listens after about a second, and the warm-up takes 2.4–3.0 s, with 1 CPU as with 12, as it runs on
+  one thread, and about 5.5 s with 512 MB, where it is short of memory. On the JVM it takes 3–4 s. A summary asked for
+  as soon as the API answers `/health` waits for what is still to be parsed, and is answered as the warm-up ends, after
+  2.7–5.4 s, or 8 s with 1 CPU and 512 MB. Once warmed, a summary takes 0.2–1.1 s, the first as the later ones, and the
+  API takes about 550 MB. This matters where the API is started on demand, as in Azure Functions, where the warm-up took
+  4.3–4.8 s, and the first summary after a cold start 9–14 s (see [Tried in Azure](#tried-in-azure)).
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
