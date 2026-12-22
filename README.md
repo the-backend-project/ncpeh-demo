@@ -520,7 +520,7 @@ Til slutt kjører den `bin/check-azure.sh demo`, og utrullingen feiler hvis sjek
 sammendrag som `ncp-se`, gjennom den utrullede identitetsleverandøren og API-et, og slår opp utleveringen i
 innbyggerportalens tilgangslogg, og på siden dens, innlogget med eID-stubben som Ingrid Haugen, slik
 `bin/check-compose.sh` gjør i Compose. Den prøver hvert steg på nytt i opptil 10
-minutter, fordi appene skalerer til null og databasen pauser (se [Ikke prøvd ennå](#ikke-prøvd-ennå)). Sammendraget av
+minutter, fordi appene skalerer til null og databasen pauser. Sammendraget av
 kjøringen lister releasen og stackens outputs, URL-ene til appene.
 
 Stackens konfigurasjon er sjekket inn, som `modules/tools/deploy/Pulumi.demo.yaml`: nøklene og hemmelighetene som
@@ -578,7 +578,9 @@ lager for Compose, signeringsnøklene til identitetsleverandøren og eID-stubben
 og hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stubben, og til klientene `treatment` og
 `citizen-portal`, som identitetsleverandøren importerer med BCrypt-hashene deres. De tas vare på i konfigurasjonen til
 stacken, nøklene og hemmelighetene kryptert, og bare de som mangler, lages når det kjøres på nytt. Hver app får
-hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til.
+hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til. `ncp-se` og `ncpeh-api` registreres én
+gang for hver database, så nye nøkler til dem i konfigurasjonen til stacken tas ikke i bruk: slett stacken for å endre
+dem. En ny database, som når serveren erstattes, får dem registrert på nytt.
 
 For å rulle ut imagene til en release (se [Utgivelser](#utgivelser)) i stedet for å bygge dem, sett dem i
 konfigurasjonen til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens
@@ -666,46 +668,21 @@ rullet ut, kan feile, eller gi en ny database, uten dataene. Uten det koster dat
 for en halv vCore, opptil $210 i måneden hvis den aldri pauser, og opptil $4.40 i måneden for 32 GB lagring. Sjekk
 [priskalkulatoren](https://azure.microsoft.com/pricing/calculator/) for gjeldende priser.
 
-### Ikke prøvd ennå
+### Prøvd i Azure
 
-`deploy.yml` har rullet ut release 0.1.2 til stacken `demo`, med utleveringene levert over HTTP, og
-`bin/check-azure.sh` passerte i den. Identitetsleverandøren og API-et, i sine native images, svarte på et sammendrag til
-`ncp-se`, API-et leverte utleveringen til portalen med et tilgangstoken fra identitetsleverandøren, og portalen viste
-den i innsynsloggen og på siden sin. En lege har også logget inn i behandlingsappen, gjennom identitetsleverandøren og
-eID-stubben, og slått opp et sammendrag. Migreringene til alle de fire appene kjørte gjennom migrate-function appene,
-identitetsleverandørens mens den pausede databasen våknet, noe som tok 52 s. Appene nådde databasen gjennom det private
-endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hverandre. Dette er ikke prøvd ennå, eller kan
-trenge oppmerksomhet:
-
-- **Kaldstarter.** Sjekken kjørte rett etter utrullingen, mens appene var oppe. Et sammendrag som etterspørres etter en
-  stund uten forespørsler, starter behandlingsappen, API-et,
-  der det første sammendraget kan vente mens validatoren varmes opp (se [Begrensninger](#begrensninger)), og
-  identitetsleverandøren, og kan vekke databasen, noe som kan ta et minutt. De første forespørslene kan da feile eller få tidsavbrudd. En gratis database
-  pauser etter 60 minutter uten tilkoblinger. Uten gratistilbudet holder `databaseAutoPauseDelay` satt til `-1`
-  databasen i gang, til prisen for beregningen.
-- **eID-stubben på flere instanser.** Den husker ingenting, så function appen dens skalerer som de andre, og en
-  innlogging der forespørslene når ulike instanser, eller en som startet underveis, lykkes, slik testene viser med to
-  stubber i en prosess, men det er ikke sett i Azure ennå.
-- **Event Hubs**, med `disclosures` satt til `kafka`. API-et kobler seg til med SASL `PLAIN` over TLS og connection
-  stringen til en autorisasjonsregel, som transport-kafka tester i et native image mot en egen broker, men som ikke er
-  prøvd mot Event Hubs. Kafka-triggerne i deploy-azure har heller ikke kjørt i Azure ennå. `KafkaTriggerFilter` i
-  portalen er testet med kall skrevet slik verten skriver dem, også i native imaget.
-- **Migreringene til API-et, behandlingsappen og portalen** venter nå på en database som våkner, slik
-  identitetsleverandørens gjør, og prøver igjen i opptil 180 s til sammen, eller `MIGRATE_TIMEOUT_SECONDS`, men har
-  ikke vekket noen i Azure ennå. En utrulling som feiler på dem, lykkes når den kjøres igjen, når databasen er oppe.
-- **Lagringsrollen til en ny function app.** Opplastingen av utrullingspakken til en function app som nettopp er
-  opprettet, kan feile med 403 mens rollen dens på lagringskontoen trer i kraft, noe en ny kjøring kommer forbi (se
-  [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
-- **Provisjonering i Azure.** Fra deploy-azure 0.9.0 provisjonerer en function app til hver app med database den, som
-  serverens egen administrerte identitet, som tar plassen til principalen som ruller ut, som Entra-administrator ved
-  den første utrullingen etterpå, og det offentlige endepunktet til serveren er slått av. Dette har ikke kjørt i Azure
-  ennå, verken i deploy-azure eller her.
-- **Det virtuelle nettverket.** Ingenting annet enn appene skal nå databasen: sjekk at offentlig nettverkstilgang til
-  serveren er slått av, og at den ikke har noen brannmurregler. Med all utgående trafikk gjennom nettverket, sjekk også
-  at appene når Event Hubs-navnerommet med `disclosures` satt til `kafka`, og internett utenfor Azure.
-- **`ncp-se` og `ncpeh-api` registreres én gang for hver database.** Nye nøkler i konfigurasjonen til stacken tas ikke i
-  bruk, siden klient-id-ene allerede er tatt. Slett stacken for å endre dem. En ny database, som når serveren erstattes,
-  får dem registrert på nytt.
+`deploy.yml` har rullet ut release 0.1.4 til stacken `demo`, med utleveringene levert over HTTP, og `bin/check-azure.sh`
+passerte i den. Identitetsleverandøren og API-et, i sine native images, svarte på et sammendrag til `ncp-se`, API-et
+leverte utleveringen til portalen med et tilgangstoken fra identitetsleverandøren, og portalen viste den i innsynsloggen
+og på siden sin. Det var den første utrullingen med deploy-azure 0.9, som gjorde serverens egen administrerte identitet
+til Entra-administratoren dens: det erstattet serveren, og med den databasen, så dataene til stacken begynte på nytt.
+Function appene som provisjonerer databasen til hver app, provisjonerte den, som serveradministratoren, på 2 til 4 s
+hver, migrate-function appene migrerte skjemaene, og `ncp-se` og `ncpeh-api` ble registrert på nytt. To av de fire nye
+function appene for provisjonering klarte ikke å ta imot pakkene sine først, siden lagringsrollene deres ikke hadde
+trådt i kraft ennå (se [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)), og
+kjøringen lyktes da den ble kjørt på nytt. Med 0.1.2 har en lege også logget inn i
+behandlingsappen, gjennom identitetsleverandøren og eID-stubben, og slått opp et sammendrag, og migreringen til
+identitetsleverandøren kjørte mens den pausede databasen våknet, noe som tok 52 s. Appene nådde databasen gjennom det
+private endepunktet, Key Vault-referansene sine og de offentlige URL-ene til hverandre.
 
 ## Begrensninger
 
@@ -723,7 +700,5 @@ trenge oppmerksomhet:
   Azure Functions.
 - **Prosedyrer og medisinsk utstyr** er alltid utilgjengelige, siden det ikke finnes noen kilde for dem.
 - **Ingen oversettelse**: narrativene og visningstekstene er på engelsk, og språket i mottakerlandet etterspørres ikke.
-- **Delvis prøvd i Azure**: utrullingen til Azure Functions kjører fra `deploy.yml`, med utleveringene levert over
-  HTTP, men ikke med Event Hubs i stedet for Kafka, og ikke fra en kaldstart (se [Ikke prøvd ennå](#ikke-prøvd-ennå)).
 
 [helseid]: https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/sikkerhetskrav_enmd

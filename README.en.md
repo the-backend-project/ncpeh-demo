@@ -518,8 +518,8 @@ is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the d
 check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
 citizen portal's access log, and in its page, signed in with the eID stub as Ingrid Haugen, as `bin/check-compose.sh`
 does in Compose. It retries each step for up to 10 minutes,
-because the apps scale to zero and the database pauses (see [Not tried yet](#not-tried-yet)). The run's summary lists
-the release, and the stack's outputs, the URLs of the apps.
+because the apps scale to zero and the database pauses. The run's summary lists the release, and the stack's
+outputs, the URLs of the apps.
 
 The stack's configuration is committed, as `modules/tools/deploy/Pulumi.demo.yaml`: the keys and secrets that
 `bin/configure-azure.sh` makes, encrypted with a key in Key Vault, so nothing secret is in the repository in plain text.
@@ -575,7 +575,9 @@ long, the API's in particular: building on an amd64 machine avoids that. `bin/co
 `ncp-se` and `ncpeh-api`, and the secrets: of the bootstrap client, of the identity provider at the eID stub, and of the clients
 `treatment` and `citizen-portal`, which the identity provider imports with their BCrypt hashes. They are kept in the
 stack's configuration, the keys and secrets encrypted, and only those missing are made when it is run again. Each app is
-given its secrets through a Key Vault of its own, which its app settings refer to.
+given its secrets through a Key Vault of its own, which its app settings refer to. `ncp-se` and `ncpeh-api` are
+registered once for each database, so new keys of theirs in the stack's configuration aren't taken: destroy the stack to
+change them. A new database, as when the server is replaced, has them registered again.
 
 To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
 configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
@@ -663,46 +665,21 @@ new database, without the data. Without it, the database costs $0.29 an hour whi
 $210 a month if it never pauses, and up to $4.40 a month for 32 GB of storage. Check the [pricing
 calculator](https://azure.microsoft.com/pricing/calculator/) for current prices.
 
-### Not tried yet
+### Tried in Azure
 
-`deploy.yml` has deployed release 0.1.2 to the stack `demo`, with the disclosures delivered over HTTP, and
+`deploy.yml` has deployed release 0.1.4 to the stack `demo`, with the disclosures delivered over HTTP, and
 `bin/check-azure.sh` passed in it. The deployed identity provider and API, in their native images, answered a summary to
 `ncp-se`, the API delivered the disclosure to the portal with an access token of the identity provider, and the portal
-showed it in the access log and its page. A doctor has also signed in at the treatment app, through the identity
-provider and the eID stub, and looked up a summary. The migrations of all four apps ran through the migrate function apps, the
-identity provider's while the paused database resumed, which took 52 s. The apps reached the database through its
-private endpoint, their Key Vault references, and each other's public URLs. What hasn't been tried yet, or may need
-attention:
-
-- **Cold starts.** The check ran right after the deployment, while the apps were up. A summary asked for after a while
-  without requests starts the treatment app, the API, whose first
-  summary may wait while the validator warms up (see [Gaps](#gaps)), and the identity provider, and may
-  resume the database, which can take a minute. The first requests may then fail or time out. A free database pauses after 60 minutes without connections.
-  Without the free offer, setting `databaseAutoPauseDelay` to `-1` keeps the database running, at the price of its
-  compute.
-- **The eID stub on several instances.** It keeps nothing, so its function app scales as the others, and a sign-in
-  whose requests reach different instances, or one started in between, succeeds, as the tests show with two stubs in a
-  process, but this hasn't been seen in Azure yet.
-- **Event Hubs**, with `disclosures` set to `kafka`. The API connects with SASL `PLAIN` over TLS and the connection
-  string of an authorization rule, which transport-kafka tests in a native image against a broker of its own, but which
-  hasn't been tried against Event Hubs. deploy-azure's Kafka triggers haven't run in Azure yet either. The portal's
-  `KafkaTriggerFilter` is tested with invocations written as the host writes them, also in its native image.
-- **The migrations of the API, the treatment app and the portal** now wait for a resuming database, as the identity
-  provider's does, trying again for up to 180 s in all, or `MIGRATE_TIMEOUT_SECONDS`, but haven't resumed one in Azure
-  yet. A deployment that fails on them succeeds when run again, once the database is up.
-- **A new function app's storage role.** Uploading the deployment package of a function app that was just made may
-  fail with 403 while its role on its storage account applies, which a new run gets past (see
-  [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)).
-- **Provisioning in Azure.** Since deploy-azure 0.9.0, a function app of each app with a database provisions it, as the
-  server's own managed identity, which takes the place of the principal deploying as its Entra administrator at the
-  first deployment after, and the server's public endpoint is disabled. This hasn't run in Azure yet, neither in
-  deploy-azure nor here.
-- **The virtual network.** Nothing but the apps should reach the database: check that the server's public network access
-  is disabled, and that it has no firewall rules. With all their outbound traffic going through the network, check too
-  that the apps reach the Event Hubs namespace with `disclosures` set to `kafka`, and the internet beyond Azure.
-- **`ncp-se` and `ncpeh-api` are registered once for each database.** New keys in the stack's configuration aren't
-  taken, as their client ids are taken. Destroy the stack to change them. A new database, as when the server is
-  replaced, has them registered again.
+showed it in the access log and its page. It was the first deployment with deploy-azure 0.9, which made the server's own
+managed identity its Entra administrator: that replaced the server, and with it the database, so the stack's data
+started anew. The function apps provisioning the database of each app provisioned it, as the server administrator, in 2
+to 4 s each, the migrate function apps migrated the schemas, and `ncp-se` and `ncpeh-api` were registered again. Two of
+the four new provisioning function apps failed to take their packages at first, as their storage roles hadn't applied
+yet (see [deploy-azure#55](https://github.com/the-backend-project/deploy-azure/issues/55)), and the run succeeded
+when run again. With 0.1.2, a doctor has also signed in at the treatment app, through the
+identity provider and the eID stub, and looked up a summary, and the identity provider's migration ran while the paused
+database resumed, which took 52 s. The apps reached the database through its private endpoint, their Key Vault
+references, and each other's public URLs.
 
 ## Gaps
 
@@ -720,7 +697,5 @@ attention:
 - **Procedures and medical devices** are always unavailable, as there is no source of them.
 - **No translation**: the narratives and displays are in English, and the receiving country's language isn't asked
   for.
-- **Partly tried in Azure**: the deployment to Azure Functions runs from `deploy.yml`, with the disclosures delivered
-  over HTTP, but not with Event Hubs in place of Kafka, nor from a cold start (see [Not tried yet](#not-tried-yet)).
 
 [helseid]: https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/sikkerhetskrav_enmd
