@@ -56,6 +56,7 @@
 0b9b14a3d62106fafe8c68a717b87b87ad18685899451b753c04fa41b6857784  org/junit/junit-bom/5.7.1/junit-bom-5.7.1.pom
 0bc8f98c7bd7232bc90324fc63c2f56f7ae92dee2bf0dc303669f4e2de8c1f69  com/fasterxml/jackson/core/jackson-databind/2.22.1/jackson-databind-2.22.1.pom
 0be3d1ba00c813ef724fb7821b69b05a85e2bb788358f693bea4d391522cd11d  org/hibernate/accessor/hibernate-accessor/0.1.0/hibernate-accessor-0.1.0.jar
+0becf3ff6291d957af7b8bab0505236a6fcc4d5ea6d56ba4065eca532c0f8210  com/github/thxmasj/backend/deploy/deploy-azure/0.9.3/deploy-azure-0.9.3.jar
 0c72e0dd2f54eb51a92eaa30a3db6395dfc324bd80e05bb61a84b037f10b7dba  io/opentelemetry/opentelemetry-api/1.61.0/opentelemetry-api-1.61.0.pom
 0c829c9641ccac870d7d7ff012cbbad8447e912eb9a26d0d7283f09cba44c0d9  org/eclipse/sisu/sisu-inject/0.9.0.M4/sisu-inject-0.9.0.M4.pom
 0ce7e5f325bb2153febdc5e599e5aabda28bbfb902245ac87951a13b44fce8ac  org/codehaus/plexus/plexus-archiver/4.10.2/plexus-archiver-4.10.2.pom
@@ -134,6 +135,7 @@
 1efa978ab736bf00180a09e6c19e5d5c32c9892160b23b159251dd20cf02dc32  ca/uhn/hapi/fhir/org.hl7.fhir.dstu3.support/6.10.3/org.hl7.fhir.dstu3.support-6.10.3.pom
 1f39d4f2906a04f501567cd1211cef3fd95fea4cb979e1eba1d8dd84e4b67098  org/codehaus/plexus/plexus-archiver/4.10.4/plexus-archiver-4.10.4.jar
 1f3d1d4eaf3c5b8532a9d15e6434cb5e0b4681e35cdfa761c735f311a86f9db8  org/jetbrains/kotlin/typescript-export-standalone-embeddable/2.5.0/typescript-export-standalone-embeddable-2.5.0.pom
+1f5dad14c9e60b4a45942a0fa12759001954b3ead8eff1d6c9369dba82baefed  com/github/thxmasj/backend/deploy/deploy-azure/0.9.3/deploy-azure-0.9.3.pom
 1f895a587df4844d9b7565e8e9a6352afe1d55532458a0dbeb746bc1d02e9216  org/apache/maven/maven-archiver/3.6.2/maven-archiver-3.6.2.jar
 1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab  org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar
 1fd4f282a5118966122c9fba844bf4813b127907730afba5ebebd935d8811768  com/github/thxmasj/backend/http/0.6.0/http-0.6.0.jar
@@ -636,7 +638,6 @@
 90ea531731508eea75ff9295141c508d7f9a53d1a05f45b80f8f4999521426ef  net/bytebuddy/byte-buddy-parent/1.18.3/byte-buddy-parent-1.18.3.pom
 91359b2cba15324405169d1e2d1ef4b2d016e394d6eae58677c4f0f87f33cb87  io/vavr/vavr-parent/0.10.2/vavr-parent-0.10.2.pom
 91526ee66327c7f50fbb25bd41bfcb916e284414b868e31d50a23004bd7deea7  org/codehaus/plexus/plexus/17/plexus-17.pom
-915e2e2c5b281cb553036c9269d2b59da2e3b08dd577d7c782d4a6a4df632259  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.pom
 9168a03141d8fc7eda21a2360d83cc0412bcbb1d6204d992bd48c2573cb3c6b8  org/apache/commons/commons-compress/1.26.2/commons-compress-1.26.2.jar
 91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff  javax/inject/javax.inject/1/javax.inject-1.jar
 91f7a33096ea69bac2cbaf6d01feb934cac002c48d8c8cfa9c240b40f1ec21df  org/apache/apache/19/apache-19.pom
@@ -761,7 +762,6 @@ a9e19d74f40e123de36c701a525220dabe5e3235436547db7a4fd3c098b7d50b  org/commonmark
 a9eee9d59ac787f9c379ec4f37af7e04f8d62161a1e602a4274014d0dc41b0cb  org/apache/velocity/velocity-engine-core/2.4/velocity-engine-core-2.4.pom
 aa254b373b6f6d46bc9dca86331b072a8ab86eb25ea9921fd439618392e98a16  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.pom
 aa66faa11c11b900d099bfef0ee9fe8485d7e7fc74e87193e1f74572ed9587c5  org/apache/maven/shared/maven-shared-components/42/maven-shared-components-42.pom
-aa6ec1323b59fccdee8403f47ffd2829fa2c29d823c61958caaddf0c0d4bd4cc  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.jar
 aafc90ce29fe79bc6a0aeafb2bf6bdeaf979a1b8211493428a2290228170355d  org/codehaus/plexus/plexus-io/3.4.2/plexus-io-3.4.2.pom
 ab19e900abf9030a37f8323e5aceba58d40af88e3b52a058b8e03de48235ca77  jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1.pom
 ab2a8715570438a2e4164d85ad3e8d489eabc38ea5093c2eb8ab7f58403535b5  org/codehaus/plexus/plexus-interpolation/1.28/plexus-interpolation-1.28.jar
