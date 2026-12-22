@@ -102,8 +102,8 @@ modules/apps/
                 pasienter logger inn på
   treatment/    ncpeh-treatment: webappen til helsepersonell i utlandet, som slår opp sammendrag gjennom API-et
 modules/tools/
-  diagrams/     ncpeh-diagrams: tegner diagrammene av entitetstypene under til docs/images, kjøres av
-                bin/draw-diagrams.sh
+  diagrams/     ncpeh-diagrams: tegner diagrammene av entitetstypene under, og sekvensdiagrammet av en forespørsel
+                om et sammendrag fra docs/summary-request.puml, til docs/images, kjøres av bin/draw-diagrams.sh
   deploy/       ncpeh-deploy: Pulumi-programmet som ruller ut demoen til Azure Functions, se Utrulling til Azure,
                 og som også tegner utrullingsdiagrammet
 ```
@@ -113,9 +113,30 @@ publiserer og svarer.
 
 ## En forespørsel om et sammendrag
 
+En lege i Sverige logger inn i behandlingsappen og slår opp sammendraget til en norsk pasient, på tvers av systemene i
+demoen:
+
+![En lege som logger inn og ber om et pasientsammendrag](docs/images/summary-request.svg)
+
+1. **Innlogging.** Behandlingsappen logger legen inn hos identitetsleverandøren, med autorisasjonskodeflyten med PKCE,
+   og identitetsleverandøren logger dem inn med eID-stubben. Behandlingsappen løser inn koden mot et ID-token, og
+   holder en øktcookie.
+2. **Token.** Behandlingsappen henter et tilgangstoken som Sveriges kontaktpunkt, klienten `ncp-se`, med en
+   klientpåstand og DPoP. Den henter det i bakgrunnen, før oppslagene, og det neste før det utløper.
+3. **Forespørsel om sammendraget.** Behandlingsappen spør API-et, med tokenet, et DPoP-bevis, og legen og formålet i
+   headere (se [Endepunkter](#endepunkter)). API-et verifiserer tokenet mot identitetsleverandørens nøkler, og beviset.
+4. **Nasjonale tjenester.** API-et spør folkeregisteret, så kjernejournalen og legemiddellisten samtidig, og svarer med
+   sammendraget det setter sammen av dem.
+5. **Utlevering.** Etter svaret publiserer API-et utleveringen til Kafka, eller leverer den til innbyggerportalen over
+   HTTP med et tilgangstoken av sitt eget (se [Utleveringer](#utleveringer)).
+
+Diagrammet utelater avvisningene og feilene, som tilstandsdiagrammet under viser. Det er skrevet for hånd, i
+`docs/summary-request.puml`, ettersom hendelsesloggene til API-et ikke ser innloggingen eller de andre systemene, og
+tegnes av `bin/draw-diagrams.sh`.
+
 Helsepersonell i et annet land spør sitt eget lands kontaktpunkt om sammendraget til en norsk pasient, og det spør
-Norges, dette, med `GET /Patient/$summary?identifier=…`. Forespørselen er en entitet av typen `Patient summary request`,
-en innboksforespørsel deduplisert på meldings-id-en:
+Norges, dette, med `GET /Patient/$summary?identifier=…`, slik behandlingsappen gjør over. I API-et er forespørselen en
+entitet av typen `Patient summary request`, en innboksforespørsel deduplisert på meldings-id-en:
 
 ![Tilstandene til en forespørsel om et sammendrag](docs/images/com.github.thxmasj.ncpeh.PatientSummaryRequest.svg)
 
@@ -302,7 +323,8 @@ Backend-bibliotekene er alle i `backend.version`, også dem Kafka-transporten br
 `transport-outbox`, som POM-en styrer, siden en release av transport-kafka kan være bygget med en eldre release av
 backend-prosjektet enn ncpeh-demo bruker.
 
-Tegn diagrammene på nytt med `bin/draw-diagrams.sh` etter å ha endret entitetstypene eller utrullingen til Azure.
+Tegn diagrammene på nytt med `bin/draw-diagrams.sh` etter å ha endret entitetstypene, utrullingen til Azure eller
+`docs/summary-request.puml`.
 
 HAPI FHIR, som validerer sammendragene, har ingen reachability metadata for et native image, så domenemodulen har dem.
 `FhirModelFeature` registrerer FHIR-modellen for R4 og R5 for refleksjon når imaget bygges, hele modellen, ikke bare det

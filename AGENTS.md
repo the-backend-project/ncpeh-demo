@@ -21,7 +21,9 @@ where they apply here. In particular:
   with `LC_ALL=C sort`, as the backend project does. The FHIR packages the validator loads are downloaded by the
   build, with their SHA-256 in `modules/apps/ncpeh/domain/pom.xml`.
 - After changing the entity types, or the deployment to Azure, draw the diagrams again with `bin/draw-diagrams.sh`, and
-  look at them before committing them.
+  look at them before committing them. The sequence diagram of a summary request is written by hand, in
+  `docs/summary-request.puml`: change it with the sign-in, the tokens, the summary request, the national services or
+  the disclosures it shows, and draw it again the same way.
 - Keep the README, `README.md`, in Norwegian, which GitHub shows first, and its English translation, `README.en.md`,
   in line with the change, in the same pull request.
 

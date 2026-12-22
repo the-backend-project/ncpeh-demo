@@ -9,7 +9,8 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <!-- Draws the diagrams of the README into docs/images, from the entity types of the API. Not a process: it is run by
+  <!-- Draws the diagrams of the README into docs/images, from the entity types of the API and from
+       docs/summary-request.puml, with the PlantUML of the diagram module. Not a process: it is run by
        bin/draw-diagrams.sh, which draws the deployment to Azure with the deploy module. -->
   <artifactId>ncpeh-diagrams</artifactId>
 
