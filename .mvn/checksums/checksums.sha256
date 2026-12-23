@@ -260,7 +260,6 @@
 3ced0d90353f49e8eb1458f54664b93ec117d79b9789a576da41e2f6f99723e0  org/apache/maven/doxia/doxia-skin-model/2.0.0/doxia-skin-model-2.0.0.jar
 3d6fdeb72b2967f1fa2784134fb832d08d8d6e879b7ace7712f2c7281994fc1e  org/apache/maven/maven-model/3.0/maven-model-3.0.pom
 3db752a30074f06ee6c57984aa6f27da44f4d2bbc7f5442651f6988f1cb2b7d7  org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.jar
-3dbd0e7fd86068b13cee4b7942b5153d3d64039255d293a92f97c65dcbd2306b  com/github/thxmasj/backend/deploy/deploy-azure/0.9.4/deploy-azure-0.9.4.pom
 3dd6cf1333d037510ccab5bb544cd845da6ca008345fb2907b726d770d85141b  io/projectreactor/netty/reactor-netty-http/1.4.0/reactor-netty-http-1.4.0.jar
 3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b  org/tukaani/xz/1.12/xz-1.12.jar
 3e3afe3104823d70eaa776a48f3aa7720664d256d675244e6066bab72f5572ce  org/apache/maven/surefire/maven-surefire-common/3.7.0/maven-surefire-common-3.7.0.jar
@@ -302,7 +301,6 @@
 45c34a4765efcd763110a83895acde01f2674f9883f66b07924b0a9f740b07f4  com/github/thxmasj/backend/http-outbox/0.6.0/http-outbox-0.6.0.pom
 4611a0ed37c0193cc600d451ad4c457d3d0d541c5ac656c8d8034bd2cd0d0758  org/commonmark/commonmark/0.21.0/commonmark-0.21.0.pom
 463f4f89638aae82c654b3f2842e8d03f7a0d48194c426046dd9c95ce06326ee  com/github/ben-manes/caffeine/caffeine/3.1.8/caffeine-3.1.8.pom
-466791e7b21b0535332203bdaae1831063ed2b3d756ff2af65838cfe4fa67946  com/github/thxmasj/backend/deploy/deploy-azure/0.9.4/deploy-azure-0.9.4.jar
 468a1262e9aaa5febf9d604e2836267f815351f2b4520f28fb17f53c71e33554  org/apache/maven/maven-parent/43/maven-parent-43.pom
 469b96d495081e2a51c57c23862f6d3c26b10de0c703edef4c84ad0f5ef8eeb7  io/opentelemetry/opentelemetry-sdk-metrics/1.40.0/opentelemetry-sdk-metrics-1.40.0.jar
 46d7a7a3062bf49c07f0fda3fce4c2c65809c08365b91a39d3004384daf8e0b8  com/github/thxmasj/backend/kafka-common/0.1.0/kafka-common-0.1.0.pom
@@ -487,6 +485,7 @@
 6cdee370194f4b9f742d12ef46528042f480d9bdf3de832de2792e1ae9ffc68d  org/apache/maven/doxia/doxia-site-renderer/2.0.0/doxia-site-renderer-2.0.0.jar
 6cf3495fc2e6ac913a2b7f2e03fb5908fb3f229fb06d3358dc45678d5af3e36e  org/apache/commons/commons-parent/65/commons-parent-65.pom
 6d04153355e8f551b96fd3f3f8293cc47eb96da57a1878958fed0e85bf962f6e  com/github/thxmasj/backend/kafka-common/0.3.0/kafka-common-0.3.0.jar
+6d19d741897d7d123e516c3eac7f4a139aa294bbd68ea9382a0b8de07fc0fef2  com/github/thxmasj/backend/deploy/deploy-azure/0.9.5/deploy-azure-0.9.5.jar
 6d60134c7644852574cca4caa37573206b21ff21439fd3203c42785d071166b9  com/github/luben/zstd-jni/1.5.7-4/zstd-jni-1.5.7-4.pom
 6d69339f6ac9afe87be1e018597bf088b9fe53194de7bd30c69a4d905954004a  io/opentelemetry/opentelemetry-api/1.62.0/opentelemetry-api-1.62.0.pom
 6e72870f8a2f49c215f0a07dee97275ed4ca793f988ce6bc416835aa91edb093  ca/uhn/hapi/fhir/org.hl7.fhir.dstu3/6.10.3/org.hl7.fhir.dstu3-6.10.3.jar
@@ -583,6 +582,7 @@
 84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b  com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.jar
 8516fa7406cae7d685c8600cfe42f0d23fe6e39cf98e2159844d497621128790  io/netty/netty-handler-proxy/4.2.22.Final/netty-handler-proxy-4.2.22.Final.jar
 8519be52c3d5adb7f1f7aa7a67e739cf8fc00f57dc80891330101f77708f4c8c  io/opentelemetry/opentelemetry-exporter-sender-okhttp/1.40.0/opentelemetry-exporter-sender-okhttp-1.40.0.jar
+851ab6f4e5ae17629d966796f752a3fff1034bcdd89faaedb0973d41a52ebc78  com/github/thxmasj/backend/deploy/deploy-azure/0.9.5/deploy-azure-0.9.5.pom
 8540247fad9e06baefa8fb45eb313802d019f485f14300e0f9d6b556ed88e753  com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.jar
 857d41dd3d43cd1801f5087ed72682677b255d3ec6c014a0c06eb45e3229150c  com/github/thxmasj/backend/deploy/deploy-azure/0.8.1/deploy-azure-0.8.1.pom
 85ea3985d7fec552d6de6f02d8e18789c3fcd539081eb8c7c444eabf6cb3f7bc  jakarta-regexp/jakarta-regexp/1.4/jakarta-regexp-1.4.jar
