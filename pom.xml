@@ -205,6 +205,19 @@
         <artifactId>commons-codec</artifactId>
         <version>1.19.0</version>
       </dependency>
+      <!-- BCrypt of Spring Security, without dependencies, for the clients the identity provider imports, at the
+           version of the identity provider, as backend-parent no longer manages it -->
+      <dependency>
+        <groupId>org.springframework.security</groupId>
+        <artifactId>spring-security-crypto</artifactId>
+        <version>7.2.0</version>
+      </dependency>
+      <!-- The logging of Spring Security's BCryptPasswordEncoder, which BCrypt itself does without -->
+      <dependency>
+        <groupId>commons-logging</groupId>
+        <artifactId>commons-logging</artifactId>
+        <version>1.4.0</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
