@@ -128,6 +128,7 @@
 1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6  org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar
 1e301f0c52ac248b0b14fdc3d12283c77252d4d6f48521d572e7d8c4c2cc4ac7  com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar
 1e3d4affc24eaacb643e1765243a9020f68a93fe29f934d50d8d253bdfffa417  com/nimbusds/nimbus-jose-jwt/10.11.1/nimbus-jose-jwt-10.11.1.pom
+1ef06c7abc4869c88c9a8f697bd279e8724e007eb72fd9befff1474a8359635f  com/github/thxmasj/backend/backend-parent/0.7.2/backend-parent-0.7.2.pom
 1efa978ab736bf00180a09e6c19e5d5c32c9892160b23b159251dd20cf02dc32  ca/uhn/hapi/fhir/org.hl7.fhir.dstu3.support/6.10.3/org.hl7.fhir.dstu3.support-6.10.3.pom
 1f39d4f2906a04f501567cd1211cef3fd95fea4cb979e1eba1d8dd84e4b67098  org/codehaus/plexus/plexus-archiver/4.10.4/plexus-archiver-4.10.4.jar
 1f3d1d4eaf3c5b8532a9d15e6434cb5e0b4681e35cdfa761c735f311a86f9db8  org/jetbrains/kotlin/typescript-export-standalone-embeddable/2.5.0/typescript-export-standalone-embeddable-2.5.0.pom
@@ -291,7 +292,6 @@
 4408d69bebbf7f4d63bcd57f1276b96f14a2ab4d666004d5d7c4f977ad18c91c  org/codehaus/plexus/plexus-compiler-javac/2.17.0/plexus-compiler-javac-2.17.0.pom
 4412e133520b8f9d01d3601080ce7fe146ee486f6a5a69ca9278d4a4ec69704d  com/github/luben/zstd-jni/1.5.7-9/zstd-jni-1.5.7-9.pom
 449f00ecf08a9e78ec67661ac3b155b6a4493c90aeb4dcb7e2869eef1f067127  org/codehaus/plexus/plexus-utils/4.1.0/plexus-utils-4.1.0.pom
-458762a9806f62376d87b5394caf54ba53b2b5d061cb3ce2be19896a35a3e3f7  com/github/thxmasj/backend/backend-parent/0.7.0/backend-parent-0.7.0.pom
 45c1d571839db02f2c70d5ca5715d65bb782d6a006d363f8a75984e2ca8cf8de  org/apache/maven/surefire/surefire-logger-api/3.7.0/surefire-logger-api-3.7.0.pom
 45c34a4765efcd763110a83895acde01f2674f9883f66b07924b0a9f740b07f4  com/github/thxmasj/backend/http-outbox/0.6.0/http-outbox-0.6.0.pom
 4611a0ed37c0193cc600d451ad4c457d3d0d541c5ac656c8d8034bd2cd0d0758  org/commonmark/commonmark/0.21.0/commonmark-0.21.0.pom
