@@ -536,11 +536,12 @@ checks what each app is given, under Pulumi's mocks.
 
 The workflow `deploy.yml` deploys a release (see [Releasing](#releasing)) to the stack `demo`. Run it from the Actions
 tab, or with `gh workflow run deploy.yml`, optionally with `-f tag=<version>`. Without a tag it deploys the latest
-release. It looks up the digests of the release's four images on ghcr.io and takes the identity provider's image from
-`compose.yaml` at the release's tag, the one the release of the backend project in `backend.version` published. Then it
-calls the workflow [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml)
-of the agents repository. That workflow logs in to Azure with OpenID Connect, sets the images in the stack's
-configuration, pinned by digest, and runs `pulumi up`. It also builds the Pulumi program from the branch the workflow
+release. It sets `release` to the release's tag, and takes the identity provider's image from `compose.yaml` at that
+tag, the one the release of the backend project in `backend.version` published. Then it calls the workflow
+[`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) of the
+agents repository. That workflow logs in to Azure with OpenID Connect and to ghcr.io, sets those two in the stack's
+configuration, and runs `pulumi up`, whose program finds the release's four images on ghcr.io and pins them by digest,
+as a local `pulumi up` does (see [Deploying](#deploying)). It also builds the Pulumi program from the branch the workflow
 is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
 check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
 citizen portal's access log, and in its page, signed in with the eID stub as Ingrid Haugen, as `bin/check-compose.sh`
@@ -550,7 +551,7 @@ outputs, the URLs of the apps.
 
 The stack's configuration is committed, as `modules/tools/deploy/Pulumi.demo.yaml`: the keys and secrets that
 `bin/configure-azure.sh` makes, encrypted with a key in Key Vault, so nothing secret is in the repository in plain text.
-The images are set by each run and aren't committed. Set up once, outside the code:
+The release and the identity provider's image are set by each run and aren't committed. Set up once, outside the code:
 
 1. An Owner of the Azure subscription runs deploy-azure's
    [`bin/bootstrap-github.sh`](https://github.com/the-backend-project/deploy-azure#deploying-from-github-actions) for
@@ -576,11 +577,12 @@ The images are set by each run and aren't committed. Set up once, outside the co
    `gh variable list --env azure` lists the variables. Settings of the table below, such as `alertEmails`, go into the
    same file.
 3. After the first release, an owner of the organization makes the four packages public, as [Releasing](#releasing)
-   says. The workflow can pull them before that too, as it logs in to ghcr.io with the workflow's token.
+   says. The deployment can find and pull them before that too, as the workflow logs in to ghcr.io with the workflow's
+   token.
 
 ### Deploying
 
-A stack of one's own is deployed from a machine, with the images built there or those of a release. The requirements are
+A stack of one's own is deployed from a machine, with the images of a release or those built there. The requirements are
 deploy-azure's: Java, Maven, Docker, which pulls deploy-azure's image of the function apps provisioning the database,
 `curl`, which calls them and the migrate function apps, the Pulumi and Azure CLIs, and the resource providers of [its
 requirements](https://github.com/the-backend-project/deploy-azure#requirements), Event Hubs only with `disclosures` set
@@ -589,15 +591,18 @@ create Azure SQL servers. From the repository root:
 
 ```shell
 mvn package -DskipTests
-bin/build-azure-images.sh                         # the images of the processes, for linux/amd64
 bin/configure-azure.sh demo                       # a stack named demo in swedencentral, with its keys and secrets
 pulumi --cwd modules/tools/deploy --stack demo up
 ```
 
-`bin/build-azure-images.sh` builds the images of the four processes for `linux/amd64`, which Azure Functions runs,
-tagged `amd64`. The identity provider's isn't built: the deployment pulls the one of `compose.yaml` (see
-[Running](#running)). On an arm64 machine, such as a Mac with Apple Silicon, they are built under emulation, which takes
-long, the API's in particular: building on an amd64 machine avoids that. `bin/configure-azure.sh` makes what
+This deploys the latest release (see [Releasing](#releasing)): the Pulumi program finds the highest version that all
+four images of the processes have on `ghcr.io/the-backend-project`, and pins each image by its digest, as a tag can be
+pushed again, with deploy-azure's
+[`Release`](https://github.com/the-backend-project/deploy-azure#deploying-a-release). Set `release` to deploy another
+one, and `registry` to the owner of the packages of a fork. The deployment pulls the images for `linux/amd64`, also on
+an arm64 machine. The identity provider's image is the one of `compose.yaml` (see [Running](#running)). Running
+`pulumi up` again after a new release deploys the apps whose images changed, and migrates their databases.
+`bin/configure-azure.sh` makes what
 `bin/generate-keys.sh` makes for Compose, the signing keys of the identity provider and of the eID stub and the keys of
 `ncp-se` and `ncpeh-api`, and the secrets: of the bootstrap client, of the identity provider at the eID stub, and of the clients
 `treatment` and `citizen-portal`, which the identity provider imports with their BCrypt hashes. They are kept in the
@@ -606,17 +611,17 @@ given its secrets through a Key Vault of its own, which its app settings refer t
 registered once for each database, so new keys of theirs in the stack's configuration aren't taken: destroy the stack to
 change them. A new database, as when the server is replaced, has them registered again.
 
-To deploy the images of a release (see [Releasing](#releasing)) instead of building them, set them in the stack's
-configuration, in place of `bin/build-azure-images.sh`, pinned by the digest the summary of the release's run lists, as
-a tag can be pushed again. The deployment pulls an image for `linux/amd64` if it isn't in the local Docker engine, also
-on an arm64 machine.
+To deploy images built on the machine instead, build them before `pulumi up`:
 
 ```shell
-pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
+bin/build-azure-images.sh demo
 ```
 
-and likewise `sourcesImage`, `portalImage` and `treatmentImage`. Setting an image of another digest and running
-`pulumi up` again redeploys that app, and migrates its database if it has one.
+It builds the images of the four processes for `linux/amd64`, which Azure Functions runs, tagged `amd64`, and sets them
+in the stack's configuration, as `apiImage`, `sourcesImage`, `portalImage` and `treatmentImage`, in place of the
+release's. On an arm64 machine, such as a Mac with Apple Silicon, they are built under emulation, which takes long, the
+API's in particular: building on an amd64 machine avoids that. An image set in the stack's configuration, local or in a
+registry, is deployed as it is: `pulumi config rm` it to deploy the release's again.
 
 Then sign in as a doctor at the treatment app, `pulumi --cwd modules/tools/deploy --stack demo stack output
 treatmentUrl`, or ask for a summary as `ncp-se`:
@@ -635,7 +640,9 @@ and moves its apps into the virtual network.
 
 | Key | Default | Description |
 |---|---|---|
-| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | The images of the processes, for `linux/amd64`: local, as built, or in a registry, such as those of a release, which the deployment pulls them from |
+| `release` | The latest | The tag of the release whose images of the processes are deployed, those of the four settings below that aren't set |
+| `registry` | `the-backend-project` | The owner of the packages of the release on ghcr.io |
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | The release's | The images of the processes, for `linux/amd64`: local, as `bin/build-azure-images.sh` builds them, or in a registry, which the deployment pulls them from. By default the packages `ncpeh-api`, … of the release, pinned by digest. |
 | `identityProviderImage` | The one of `compose.yaml` | The image of the identity provider, for `linux/amd64`, by default the one the release of the backend project of `backend.version` published, pinned by digest |
 | `apiInstanceMemory` | `4096` | Memory in MB of each instance of the API: 512, 2048 or 4096. The validator keeps the FHIR packages, a few hundred MB, in memory, and an instance with more memory has more processors. |
 | `databaseAutoPauseDelay` | Azure's, 60 | Minutes without connections before the database pauses, at least 15, or `-1` to never pause. Not for a free database, whose delay Azure fixes at 60 minutes: deploy-azure refuses the stack if it is set with `databaseUseFreeLimit`. |
