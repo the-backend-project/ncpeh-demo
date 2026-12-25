@@ -93,10 +93,33 @@ internal object Pages {
     """,
   )
 
-  private fun document(title: String, doctor: String?, body: String): String = """
+  /// The page shown while the system starts up again after a period of inactivity, which reloads itself, without
+  /// script, until the system answers
+  ///
+  /// @param secondsLeft how long the start-up is expected to take still
+  fun wakingUp(secondsLeft: Long, reloadSeconds: Int): String = document(
+    "Starting up",
+    null,
+    """
+    <h1>Starting up</h1>
+    <p>The service has been inactive for a while, and is starting up again. This usually takes about a minute.</p>
+    <p class="message">${estimate(secondsLeft)}</p>
+    <p>This page reloads by itself.</p>
+    """,
+    "<meta http-equiv=\"refresh\" content=\"$reloadSeconds\">",
+  )
+
+  /// The time left of the start-up, as the page says it
+  private fun estimate(secondsLeft: Long): String = when {
+    secondsLeft <= 0 -> "Almost there."
+    secondsLeft == 1L -> "About 1 second left."
+    else -> "About $secondsLeft seconds left."
+  }
+
+  private fun document(title: String, doctor: String?, body: String, head: String = ""): String = """
     <!DOCTYPE html>
     <html lang="en">
-    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">$head
     <title>${escape(title)}</title><style>$style</style></head>
     <body>
     <header><span>National Contact Point for eHealth, Sweden</span>${doctor?.let { signedIn(it) } ?: ""}</header>

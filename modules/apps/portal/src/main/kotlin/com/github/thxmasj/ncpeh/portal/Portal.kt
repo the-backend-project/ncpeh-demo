@@ -7,7 +7,6 @@ import com.github.thxmasj.backend.core.JsonLinesListener
 import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.Validated.valid
-import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
 import com.github.thxmasj.backend.core.database.DatabaseClient
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase
@@ -150,12 +149,18 @@ object Portal {
     }
   }
 
-  /// The portal running: its server, the consumer of the disclosures, if it has one of its own, and the state machine,
-  /// which are closed in this order
-  internal class Running(val server: HttpServer.Listening, val consumer: KafkaInboxConsumer.Running?, val stateMachine: StateMachine) {
+  /// The portal running: its server, the consumer of the disclosures, if it has one of its own, the wake-up of its
+  /// database and the state machine, which are closed in this order
+  internal class Running(
+    val server: HttpServer.Listening,
+    val consumer: KafkaInboxConsumer.Running?,
+    val wakeup: Wakeup,
+    val stateMachine: StateMachine,
+  ) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
       runCatching { consumer?.close() }.onFailure { System.err.println("Failed to stop consuming: $it") }
+      wakeup.close()
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
     }
   }
@@ -167,17 +172,22 @@ object Portal {
     val provider = OpenIdConnectClient(OpenIdConnectClient.Config(issuer, config.clientId, config.clientSecret, "openid profile", URI.create("$url/callback")))
     val sessions = Sessions(provider, Sessions.Settings(config.sessionLifetime, config.secure), JdkHttpClient())
     val kafkaInbox = KafkaInbox.of(listOf(disclosures(config.topic)))
-    val httpInbox = HttpInbox.of(sessions.requests + listOf(lookup(verifier), delivery(verifier)))
-    val stateMachine = StateMachine(
-      null,
+    // The portal starts without waiting for the database, which may be paused, and shows a page while it wakes up,
+    // if it doesn't answer before the portal listens
+    val pool = Wakeup.pool(database, config.database)
+    val wakeup = Wakeup(pool, Wakeup.EXPECTED, Clock.systemUTC())
+    val httpInbox = HttpInbox.of(listOf(WakeupPage(wakeup).request) + sessions.requests + listOf(lookup(verifier), delivery(verifier)))
+    // Built without connecting to the database, as the database is named. The schema is created by the migrate admin
+    // process.
+    val stateMachine = StateMachine.builder(
       (kafkaInbox.entityTypes() + httpInbox.entityTypes()).distinct(),
-      DataSourceBuilder(database, config.database).buildPooled(),
-      null, // The schema is created by the migrate admin process
+      database,
+      database.client(pool),
       config.schema,
-      null,
-      Clock.systemUTC(),
-      JsonLinesListener(),
     )
+      .clock(Clock.systemUTC())
+      .listener(JsonLinesListener())
+      .build()
     // Either a consumer of the portal's own, or the Functions host posting the disclosures, which comes without
     // credentials, so its filter comes first, or neither, when the contact point delivers them over HTTP
     val consumer = if (config.function == null && config.kafka["bootstrap.servers"] != null)
@@ -205,8 +215,8 @@ object Portal {
           else -> next.apply(request)
         }
       }
-      .listen(config.port)
-    return Running(server, consumer, stateMachine)
+    wakeup.await(Wakeup.GRACE)
+    return Running(server.listen(config.port), consumer, wakeup, stateMachine)
   }
 
   /// The disclosures published by the contact point, each logged in the access log of its patient, which is created

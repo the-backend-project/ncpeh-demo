@@ -105,6 +105,17 @@ class TreatmentTest {
   )
 
   @Test
+  fun `a database which answers at the start shows no page of the start-up`() {
+    assertThat(running.wakeup.isAwake).isTrue()
+    val start = HttpClient.newHttpClient().send(
+      HttpRequest.newBuilder(URI.create("$url/")).header("Accept", "text/html").GET().build(),
+      HttpResponse.BodyHandlers.ofString(),
+    )
+    assertThat(start.statusCode()).isEqualTo(200)
+    assertThat(start.body()).contains("Sign in").doesNotContain("Starting up")
+  }
+
+  @Test
   fun `a doctor signs in and sees the summary of a patient`() {
     val browser = Browser()
     browser.signIn()

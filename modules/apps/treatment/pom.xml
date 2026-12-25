@@ -47,6 +47,11 @@
       <groupId>com.github.thxmasj.backend</groupId>
       <artifactId>database-mssql</artifactId>
     </dependency>
+    <dependency>
+      <!-- The pool of the state machine, built so that it doesn't connect until the database is asked for -->
+      <groupId>com.zaxxer</groupId>
+      <artifactId>HikariCP</artifactId>
+    </dependency>
   </dependencies>
 
 </project>

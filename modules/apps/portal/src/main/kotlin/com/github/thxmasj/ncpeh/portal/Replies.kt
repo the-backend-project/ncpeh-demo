@@ -33,6 +33,10 @@ internal object Replies {
   fun html(status: Int, html: String) =
     Reply(status, pageHeaders().add("Content-Type", "text/html;charset=UTF-8").build().fields(), html)
 
+  /// A page of 503 Service Unavailable, with when to try again
+  fun unavailable(html: String, retryAfterSeconds: Int) =
+    Reply(503, pageHeaders().add("Content-Type", "text/html;charset=UTF-8").add("Retry-After", retryAfterSeconds.toString()).build().fields(), html)
+
   fun redirect(location: String, vararg cookies: String): Reply {
     val headers = pageHeaders().add("Location", location)
     cookies.forEach { headers.add("Set-Cookie", it) }
@@ -53,6 +57,7 @@ internal object Replies {
     401 -> "Unauthorized"
     403 -> "Forbidden"
     502 -> "Bad Gateway"
+    503 -> "Service Unavailable"
     else -> "Status $status"
   }
 }
