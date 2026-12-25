@@ -113,6 +113,12 @@
       "allDeclaredFields": true,
       "allDeclaredMethods": true,
       "allDeclaredConstructors": true
+    },
+    {
+      "type": "com.github.thxmasj.ncpeh.treatment.WakeupPage$Waiting",
+      "allDeclaredFields": true,
+      "allDeclaredMethods": true,
+      "allDeclaredConstructors": true
     }
   ]
 }

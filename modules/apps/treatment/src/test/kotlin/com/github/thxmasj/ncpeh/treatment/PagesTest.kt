@@ -6,6 +6,13 @@ import org.junit.jupiter.api.Test
 class PagesTest {
 
   @Test
+  fun `the page of the start-up tells how long it is expected to take still`() {
+    assertThat(Pages.wakingUp(42, 5)).contains("About 42 seconds left.").contains("content=\"5\"")
+    assertThat(Pages.wakingUp(1, 5)).contains("About 1 second left.")
+    assertThat(Pages.wakingUp(0, 5)).contains("Almost there.").doesNotContain("seconds left")
+  }
+
+  @Test
   fun `a narrative keeps its text and the allowed elements, without attributes`() {
     val html = Pages.sanitize("""<div xmlns="http://www.w3.org/1999/xhtml" class="x"><p style="color:red">Asthma <b>severe</b><br/>since 2010</p><table><tbody><tr><th>Drug</th><td title="t">Salbutamol</td></tr></tbody></table></div>""")
     assertThat(html).isEqualTo("<div><p>Asthma <b>severe</b><br>since 2010</p><table><tbody><tr><th>Drug</th><td>Salbutamol</td></tr></tbody></table></div>")

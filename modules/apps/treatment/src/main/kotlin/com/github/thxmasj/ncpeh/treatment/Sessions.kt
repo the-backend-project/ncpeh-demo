@@ -19,7 +19,6 @@ import com.github.thxmasj.backend.http.HttpRequest.Method
 import com.github.thxmasj.backend.http.Masking
 import com.github.thxmasj.backend.http.inbox.Cookies
 import com.github.thxmasj.backend.http.inbox.Form
-import com.github.thxmasj.backend.http.inbox.HttpInbox
 import com.github.thxmasj.backend.http.inbox.HttpInbox.Request
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest
 import com.github.thxmasj.backend.http.inbox.OpenIdConnectClient
@@ -155,7 +154,8 @@ internal class Sessions(
 
   private val tokenRequests: AtMostOnceDispatcher<Redemption, HttpRequest<String>>
 
-  val inbox: HttpInbox
+  /// The requests of the sessions, in the order they are matched in, as the first matching one takes a request
+  val requests: List<HttpInboxRequest<*>>
 
   init {
     // The token request is masked in the event log, its code, PKCE verifier and client secret, and the tokens of its
@@ -225,8 +225,7 @@ internal class Sessions(
       .process(ResourceRequested, resource, { r -> r.body() }, HttpInboxRequest.newEntity())
       .response(ReplyCreated) { c -> Replies.response(c.input(), c.correlationId()) }
       .build("Resource request", UUID.fromString("e63f7fe9-624e-4713-8901-f4838ffe6c2f"))
-    // In the order they are matched in, as the first matching one takes a request
-    inbox = HttpInbox.of(listOf(callbackRequest, signInRequest, signOutRequest, viewRequest, resourceRequest))
+    requests = listOf(callbackRequest, signInRequest, signOutRequest, viewRequest, resourceRequest)
   }
 
   private fun resourceTransitions(): Map<State, List<TransitionModel<*, *>>> = mapOf(

@@ -25,7 +25,9 @@ seen theirs.
 ## Try it
 
 > [!WARNING]
-> The system goes to sleep after a period of inactivity, and a request may then take up to a minute.
+> The system goes to sleep after a period of inactivity, and then takes about a minute to answer. Meanwhile, the
+> treatment app and the citizen portal show a page saying that the system is starting up again, with an estimate of
+> how long it takes, which reloads itself until the system answers.
 
 You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, or at
 <http://localhost:8083> in [Compose](#running):
@@ -717,6 +719,13 @@ without connections; without the free offer, setting `databaseAutoPauseDelay` to
 price of its compute. [#82](https://github.com/the-backend-project/ncpeh-demo/issues/82) is about shortening the cold
 start, and building the warmed validator into the native image, the next step in
 [#44](https://github.com/the-backend-project/ncpeh-demo/issues/44), would take the warm-up out of it.
+
+The treatment app and the portal start without waiting for the database, and a thread connects to it until it
+answers, which resumes it. If they are still waiting for it when they start listening, after 3 s, they answer the pages
+a browser asks for with 503 and a page saying that the system is starting up again, with an estimate of the seconds
+left of a minute, which reloads itself every 5 seconds, without script. The page is an inbox request not stored, on an
+entity type not stored, so the state machine answers it without the database. Other requests wait for a connection,
+for 2 s until the database has answered. This hasn't been tried in Azure yet.
 
 ## Gaps
 

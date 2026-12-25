@@ -33,6 +33,10 @@ internal object Replies {
   fun html(status: Int, html: String) =
     Reply(status, noStore().add("Content-Type", "text/html;charset=UTF-8").build().fields(), html)
 
+  /// A page of 503 Service Unavailable, with when to try again
+  fun unavailable(html: String, retryAfterSeconds: Int) =
+    Reply(503, noStore().add("Content-Type", "text/html;charset=UTF-8").add("Retry-After", retryAfterSeconds.toString()).build().fields(), html)
+
   fun text(status: Int, text: String) =
     Reply(status, securityHeaders.plus("Content-Type", "text/plain;charset=UTF-8").fields(), text)
 
