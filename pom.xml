@@ -25,7 +25,7 @@
   <properties>
     <backend.version>0.7.2</backend.version>
     <transport-kafka.version>0.3.1</transport-kafka.version>
-    <deploy-azure.version>0.9.2</deploy-azure.version>
+    <deploy-azure.version>0.9.6</deploy-azure.version>
     <kotlin.version>2.5.0</kotlin.version>
     <hapi-fhir.version>9.0.1</hapi-fhir.version>
     <!-- The GraalVM of the Dockerfiles, whose SDK the Feature of the domain is built against -->

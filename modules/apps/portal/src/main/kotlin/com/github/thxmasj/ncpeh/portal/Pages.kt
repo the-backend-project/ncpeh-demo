@@ -107,11 +107,34 @@ internal object Pages {
     else -> code
   }
 
+  /// The page shown while the system starts up again after a period of inactivity, which reloads itself, without
+  /// script, until the system answers
+  ///
+  /// @param secondsLeft how long the start-up is expected to take still
+  fun wakingUp(secondsLeft: Long, reloadSeconds: Int): String = document(
+    "Starting up",
+    null,
+    """
+    <h1>Starting up</h1>
+    <p>The service has been inactive for a while, and is starting up again. This usually takes about a minute.</p>
+    <p class="message">${estimate(secondsLeft)}</p>
+    <p>This page reloads by itself.</p>
+    """,
+    "<meta http-equiv=\"refresh\" content=\"$reloadSeconds\">",
+  )
+
+  /// The time left of the start-up, as the page says it
+  private fun estimate(secondsLeft: Long): String = when {
+    secondsLeft <= 0 -> "Almost there."
+    secondsLeft == 1L -> "About 1 second left."
+    else -> "About $secondsLeft seconds left."
+  }
+
   /// A page, with the name of the patient signed in and a button to sign out in the header, if a patient is
-  private fun document(title: String, signedIn: String?, body: String): String = """
+  private fun document(title: String, signedIn: String?, body: String, head: String = ""): String = """
     <!DOCTYPE html>
     <html lang="en">
-    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">$head
     <title>${escape(title)}</title><style>$style</style></head>
     <body>
     <header><span>Citizen portal, Norway</span>${signedIn?.let { "<form method=\"post\" action=\"/signout\"><span>${escape(it)}</span> <button type=\"submit\">Sign out</button></form>" } ?: ""}</header>

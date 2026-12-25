@@ -24,6 +24,11 @@ class PortalHttpTest {
   }
 
   @Test
+  fun `a database which answers at the start is awake once the portal listens`() {
+    assertThat(portal.running.wakeup.isAwake).isTrue()
+  }
+
+  @Test
   fun `the disclosures delivered are logged in order, once each`() {
     val patient = "17054026641"
     val first = portal.disclosure(patient, "Astrid Lindqvist", "SE")

@@ -25,7 +25,9 @@ seen theirs.
 ## Try it
 
 > [!WARNING]
-> The system goes to sleep after a period of inactivity, and a request may then take up to a minute.
+> The system goes to sleep after a period of inactivity, and then takes about a minute to answer. Meanwhile, the
+> treatment app and the citizen portal show a page saying that the system is starting up again, with an estimate of
+> how long it takes, which reloads itself until the system answers.
 
 You are a doctor in Sweden. Open the treatment app at <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, or at
 <http://localhost:8083> in [Compose](#running):
@@ -440,8 +442,9 @@ once the build of `main` has passed, by creating a GitHub release whose tag is t
 
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
 by which a deployment pins the image it runs, as a tag can be pushed again. The workflow `deploy.yml` deploys a release
-to Azure (see [Deploying a release](#deploying-a-release)). If an image fails to build, re-run the
-failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+to Azure (see [Deploying a release](#deploying-a-release)). A push which ghcr.io denies is tried again up to three
+times, 30, 60 and 90 seconds later, as ghcr.io denies the first push of a new package while it sets the package up. If
+an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
 of the four packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend
 project.
@@ -716,6 +719,13 @@ without connections; without the free offer, setting `databaseAutoPauseDelay` to
 price of its compute. [#82](https://github.com/the-backend-project/ncpeh-demo/issues/82) is about shortening the cold
 start, and building the warmed validator into the native image, the next step in
 [#44](https://github.com/the-backend-project/ncpeh-demo/issues/44), would take the warm-up out of it.
+
+The treatment app and the portal start without waiting for the database, and a thread connects to it until it
+answers, which resumes it. If they are still waiting for it when they start listening, after 3 s, they answer the pages
+a browser asks for with 503 and a page saying that the system is starting up again, with an estimate of the seconds
+left of a minute, which reloads itself every 5 seconds, without script. The page is an inbox request not stored, on an
+entity type not stored, so the state machine answers it without the database. Other requests wait for a connection,
+for 2 s until the database has answered. This hasn't been tried in Azure yet.
 
 ## Gaps
 

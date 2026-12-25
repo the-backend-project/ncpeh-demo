@@ -27,7 +27,9 @@ pasient hvem som har sett deres.
 
 > ⚠️ **Advarsel**
 >
-> Systemet går i dvale etter en periode med inaktivitet, og en forespørsel vil da kunne ta opp til et minutt.
+> Systemet går i dvale etter en periode med inaktivitet, og det tar da omtrent et minutt før det svarer. Behandlingsappen
+> og innbyggerportalen viser i mellomtiden en side som sier at systemet starter opp igjen, med hvor lenge det
+> anslagsvis tar, og laster seg selv på nytt til systemet svarer.
 
 Du er lege i Sverige. Åpne behandlingsappen på <https://ncpeh-treatment-i9h195fc.azurewebsites.net>, eller på
 <http://localhost:8083> i [Compose](#kjøring):
@@ -438,8 +440,10 @@ bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjo
 
 Imagene bygges parallelt, i én jobb hver, og sammendraget av releasens kjøring lister digesten til hvert image, som en
 utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Workflowen `deploy.yml` ruller ut en release
-til Azure (se [Utrulling av en release](#utrulling-av-en-release)). Feiler et image å bygge, kjør de feilede jobbene
-i kjøringen på nytt, som bare bygger og pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
+til Azure (se [Utrulling av en release](#utrulling-av-en-release)). En push som ghcr.io avviser, prøves på nytt opptil
+tre ganger, 30, 60 og 90 sekunder senere, siden ghcr.io avviser den første pushen av en ny pakke mens den setter opp
+pakken. Feiler et image likevel å bygge eller pushe, kjør de feilede jobbene i kjøringen på nytt, som bare bygger og
+pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
 tokenet til workflowen kan ikke endre det, så etter den første releasen gjør en eier av organisasjonen hver av de fire
 pakkene offentlige, under Package settings, Danger Zone, Change visibility, som for imagene til backend-prosjektet.
 
@@ -717,6 +721,13 @@ database pauser etter 60 minutter uten tilkoblinger; uten gratistilbudet holder 
 databasen i gang, til prisen for beregningen. [#82](https://github.com/the-backend-project/ncpeh-demo/issues/82) handler
 om å korte ned kaldstarten, og å bygge den oppvarmede validatoren inn i native imaget, neste steg i
 [#44](https://github.com/the-backend-project/ncpeh-demo/issues/44), ville tatt oppvarmingen ut av den.
+
+Behandlingsappen og portalen starter uten å vente på databasen, og en tråd kobler seg til den til den svarer, noe som
+vekker den. Venter de fortsatt på den når de begynner å lytte, etter 3 s, svarer de sidene en nettleser ber om med 503
+og en side som sier at systemet starter opp igjen, med anslagsvis hvor mange sekunder som gjenstår av et minutt, og
+som laster seg selv på nytt hvert 5. sekund, uten skript. Siden er en inboksforespørsel som ikke lagres, på en
+entitetstype som ikke lagres, så tilstandsmaskinen svarer den uten databasen. Andre forespørsler venter på en
+tilkobling, i 2 s til databasen har svart. Dette er ennå ikke prøvd i Azure.
 
 ## Begrensninger
 
