@@ -27,7 +27,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 /// network, in which the database has a private endpoint, and the server no public endpoint, so that nothing else
 /// reaches it, the deploying machine neither. The API delivers the disclosures to
 /// the portal over HTTP, or, with the setting `disclosures` `kafka`, publishes them to an Event Hubs namespace, which
-/// speaks Kafka. [Apps] says what each is given.
+/// speaks Kafka. [Apps] says what each is given. The images of the processes are those of a release, the latest or the
+/// one in the setting `release`, found on ghcr.io and pinned by digest, unless the stack sets them (see [Settings.of]).
 ///
 /// The names of the apps, and with them their URLs, are made first, so that the identity provider and the treatment
 /// app can know each other's. An app that fetches from another when it starts, as the API, the portal and the
@@ -68,7 +69,7 @@ object Deploy {
 
   private fun stack(ctx: Context) {
     val network = VirtualNetwork("ncpeh-network", ComponentResourceOptions.Empty)
-    val settings = Settings.of(ctx.config(), network.virtualNetworkId())
+    val settings = Settings.of(ctx, network.virtualNetworkId())
 
     val idpName = FunctionsAppName("ncpeh-idp", ComponentResourceOptions.Empty)
     val sourcesName = FunctionsAppName("ncpeh-sources", ComponentResourceOptions.Empty)

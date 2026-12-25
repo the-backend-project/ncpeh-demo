@@ -537,11 +537,12 @@ mocks.
 
 Workflowen `deploy.yml` ruller ut en release (se [Utgivelser](#utgivelser)) til stacken `demo`. Kjør den fra
 Actions-fanen, eller med `gh workflow run deploy.yml`, eventuelt med `-f tag=<versjon>`. Uten tag ruller den ut den
-siste releasen. Den slår opp digestene til releasens fire images på ghcr.io og tar imaget til identitetsleverandøren
-fra `compose.yaml` ved releasens tag, det som releasen av backend-prosjektet i `backend.version` publiserte. Så kaller
-den workflowen [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml)
-i agents-repositoriet. Den logger inn i Azure med OpenID Connect, setter imagene i stackens konfigurasjon, låst med
-digest, og kjører `pulumi up`. Den bygger også Pulumi-programmet fra grenen workflowen kjøres fra, vanligvis `main`.
+siste releasen. Den setter `release` til releasens tag, og tar imaget til identitetsleverandøren fra `compose.yaml` ved
+den taggen, det som releasen av backend-prosjektet i `backend.version` publiserte. Så kaller den workflowen
+[`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) i
+agents-repositoriet. Den logger inn i Azure med OpenID Connect og på ghcr.io, setter de to i stackens konfigurasjon, og
+kjører `pulumi up`, der programmet finner releasens fire images på ghcr.io og låser dem med digest, slik en lokal
+`pulumi up` gjør (se [Utrulling](#utrulling)). Den bygger også Pulumi-programmet fra grenen workflowen kjøres fra, vanligvis `main`.
 Til slutt kjører den `bin/check-azure.sh demo`, og utrullingen feiler hvis sjekken feiler. Sjekken ber om et
 sammendrag som `ncp-se`, gjennom den utrullede identitetsleverandøren og API-et, og slår opp utleveringen i
 innbyggerportalens tilgangslogg, og på siden dens, innlogget med eID-stubben som Ingrid Haugen, slik
@@ -551,7 +552,7 @@ kjøringen lister releasen og stackens outputs, URL-ene til appene.
 
 Stackens konfigurasjon er sjekket inn, som `modules/tools/deploy/Pulumi.demo.yaml`: nøklene og hemmelighetene som
 `bin/configure-azure.sh` lager, kryptert med en nøkkel i Key Vault, så ingenting hemmelig ligger i klartekst i
-repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp én gang, utenfor koden:
+repositoriet. Releasen og imaget til identitetsleverandøren settes av hver kjøring og sjekkes ikke inn. Settes opp én gang, utenfor koden:
 
 1. En Owner av Azure-subscriptionen kjører
    [`bin/bootstrap-github.sh`](https://github.com/the-backend-project/deploy-azure#deploying-from-github-actions) i
@@ -577,12 +578,12 @@ repositoriet. Imagene settes av hver kjøring og sjekkes ikke inn. Settes opp é
    `gh variable list --env azure` lister variablene. Innstillinger fra tabellen nedenfor, som `alertEmails`, går i samme
    fil.
 3. Etter den første releasen gjør en eier av organisasjonen de fire pakkene offentlige, slik
-   [Utgivelser](#utgivelser) sier. Workflowen kan hente dem før det også, siden den logger inn på ghcr.io med
-   workflowens token.
+   [Utgivelser](#utgivelser) sier. Utrullingen kan finne og hente dem før det også, siden workflowen logger inn på
+   ghcr.io med workflowens token.
 
 ### Utrulling
 
-En egen stack rulles ut fra en maskin, med imagene bygget der eller dem fra en release. Kravene er de til deploy-azure:
+En egen stack rulles ut fra en maskin, med imagene fra en release eller dem bygget der. Kravene er de til deploy-azure:
 Java, Maven, Docker, som puller imaget til deploy-azure for function appene som provisjonerer databasen, `curl`, som
 kaller dem og migrate-function appene, Pulumi- og Azure-CLI-ene, og ressursleverandørene i
 [kravene](https://github.com/the-backend-project/deploy-azure#requirements) der, Event Hubs bare med `disclosures` satt
@@ -591,15 +592,17 @@ opprette Azure SQL-servere. Fra roten av repositoriet:
 
 ```shell
 mvn package -DskipTests
-bin/build-azure-images.sh                         # imagene til prosessene, for linux/amd64
 bin/configure-azure.sh demo                       # en stack kalt demo i swedencentral, med nøkler og hemmeligheter
 pulumi --cwd modules/tools/deploy --stack demo up
 ```
 
-`bin/build-azure-images.sh` bygger imagene til de fire prosessene for `linux/amd64`, som Azure Functions kjører, med
-taggen `amd64`. Imaget til identitetsleverandøren bygges ikke: utrullingen puller det i `compose.yaml` (se
-[Kjøring](#kjøring)). På en arm64-maskin, som en Mac med Apple Silicon, bygges de under emulering, noe som tar lang tid,
-særlig for API-et: å bygge på en amd64-maskin unngår det. `bin/configure-azure.sh` lager det `bin/generate-keys.sh`
+Dette ruller ut den siste releasen (se [Utgivelser](#utgivelser)): Pulumi-programmet finner den høyeste versjonen som
+alle de fire imagene til prosessene har på `ghcr.io/the-backend-project`, og låser hvert image med digesten, siden en tag
+kan pushes på nytt, med [`Release`](https://github.com/the-backend-project/deploy-azure#deploying-a-release) i
+deploy-azure. Sett `release` for å rulle ut en annen, og `registry` til eieren av pakkene til en fork. Utrullingen
+puller imagene for `linux/amd64`, også på en arm64-maskin. Imaget til identitetsleverandøren er det i `compose.yaml` (se
+[Kjøring](#kjøring)). Å kjøre `pulumi up` på nytt etter en ny release ruller ut appene der imaget er endret, og
+migrerer databasene deres. `bin/configure-azure.sh` lager det `bin/generate-keys.sh`
 lager for Compose, signeringsnøklene til identitetsleverandøren og eID-stubben og nøklene til `ncp-se` og `ncpeh-api`,
 og hemmelighetene: til bootstrap-klienten, til identitetsleverandøren hos eID-stubben, og til klientene `treatment` og
 `citizen-portal`, som identitetsleverandøren importerer med BCrypt-hashene deres. De tas vare på i konfigurasjonen til
@@ -608,17 +611,17 @@ hemmelighetene sine gjennom et eget Key Vault, som app settings refererer til. `
 gang for hver database, så nye nøkler til dem i konfigurasjonen til stacken tas ikke i bruk: slett stacken for å endre
 dem. En ny database, som når serveren erstattes, får dem registrert på nytt.
 
-For å rulle ut imagene til en release (se [Utgivelser](#utgivelser)) i stedet for å bygge dem, sett dem i
-konfigurasjonen til stacken, i stedet for `bin/build-azure-images.sh`, låst med digesten sammendraget av releasens
-kjøring lister, siden en tag kan pushes på nytt. Utrullingen puller et image for `linux/amd64` hvis det ikke finnes i
-den lokale Docker-motoren, også på en arm64-maskin.
+For å rulle ut imager bygget på maskinen i stedet, bygg dem før `pulumi up`:
 
 ```shell
-pulumi --cwd modules/tools/deploy --stack demo config set apiImage ghcr.io/the-backend-project/ncpeh-api@sha256:<digest>
+bin/build-azure-images.sh demo
 ```
 
-og på samme måte `sourcesImage`, `portalImage` og `treatmentImage`. Å sette et image med en annen digest og kjøre
-`pulumi up` på nytt ruller ut den appen igjen, og migrerer databasen hvis den har en.
+Det bygger imagene til de fire prosessene for `linux/amd64`, som Azure Functions kjører, med taggen `amd64`, og setter
+dem i konfigurasjonen til stacken, som `apiImage`, `sourcesImage`, `portalImage` og `treatmentImage`, i stedet for
+releasens. På en arm64-maskin, som en Mac med Apple Silicon, bygges de under emulering, noe som tar lang tid, særlig for
+API-et: å bygge på en amd64-maskin unngår det. Et image som er satt i konfigurasjonen til stacken, lokalt eller i et
+register, rulles ut som det er: fjern det med `pulumi config rm` for å rulle ut releasens igjen.
 
 Logg så inn som lege i behandlingsappen, `pulumi --cwd modules/tools/deploy --stack demo stack output treatmentUrl`,
 eller spør etter et sammendrag som `ncp-se`:
@@ -637,7 +640,9 @@ det virtuelle nettverket.
 
 | Nøkkel | Standard | Beskrivelse |
 |---|---|---|
-| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | `ncpeh-api:amd64`, … | Imagene til prosessene, for `linux/amd64`: lokale, som bygget, eller i et register, som de til en release, som utrullingen puller dem fra |
+| `release` | Den siste | Taggen til releasen der imagene til prosessene rulles ut, de av de fire innstillingene nedenfor som ikke er satt |
+| `registry` | `the-backend-project` | Eieren av pakkene til releasen på ghcr.io |
+| `apiImage`, `sourcesImage`, `portalImage`, `treatmentImage` | Releasens | Imagene til prosessene, for `linux/amd64`: lokale, slik `bin/build-azure-images.sh` bygger dem, eller i et register, som utrullingen puller dem fra. Som standard pakkene `ncpeh-api`, … i releasen, låst med digest. |
 | `identityProviderImage` | Det i `compose.yaml` | Imaget til identitetsleverandøren, for `linux/amd64`, som standard det releasen av backend-prosjektet i `backend.version` publiserte, låst med digest |
 | `apiInstanceMemory` | `4096` | Minne i MB for hver instans av API-et: 512, 2048 eller 4096. Validatoren holder FHIR-pakkene, noen hundre MB, i minnet, og en instans med mer minne har flere prosessorer. |
 | `databaseAutoPauseDelay` | Azures, 60 | Minutter uten tilkoblinger før databasen pauser, minst 15, eller `-1` for aldri å pause. Ikke for en gratis database, der Azure låser forsinkelsen til 60 minutter: deploy-azure avviser stacken hvis den er satt sammen med `databaseUseFreeLimit`. |

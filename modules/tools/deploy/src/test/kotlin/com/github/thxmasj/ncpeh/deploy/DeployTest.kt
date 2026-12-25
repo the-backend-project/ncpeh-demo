@@ -64,6 +64,23 @@ class DeployTest {
     assertThat(plantUml).doesNotContain("Azure services")
   }
 
+  /// Each process is the package of the release named after its app, which the diagram draws as its artifact without
+  /// looking the release up, and an image the stack sets is taken as it is
+  @Test
+  fun imagesOfTheRelease() {
+    val apps = listOf("ncpeh-sources", "ncpeh-api", "ncpeh-treatment", "ncpeh-portal")
+    for (release in listOf(settings, settings + ("release" to "1.2.3") + ("registry" to "the-backend-project")))
+      assertThat(artifacts(plantUml(release))).containsAllEntriesOf(apps.associateWith { it })
+    assertThat(artifacts(plantUml(settings + ("portalImage" to "ghcr.io/someone/portal:amd64"))))
+      .containsEntry("ncpeh-portal", "portal")
+      .containsEntry("ncpeh-api", "ncpeh-api")
+  }
+
+  /// The artifact of each function app, by the app's name
+  private fun artifacts(plantUml: String): Map<String, String> =
+    Regex("""\*\*([\w-]+)\*\*\\n----\\n<<artifact>> ([^"\\]+)"""").findAll(plantUml)
+      .associate { it.groupValues[1] to it.groupValues[2] }
+
   /// The aliases of the nodes drawn inside the one of the alias, nested or not
   private fun nested(plantUml: String, alias: String): List<String> {
     val lines = plantUml.lines()

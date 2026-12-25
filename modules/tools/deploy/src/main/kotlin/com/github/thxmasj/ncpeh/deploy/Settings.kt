@@ -1,15 +1,17 @@
 package com.github.thxmasj.ncpeh.deploy
 
+import com.github.thxmasj.backend.deploy.Release
 import com.github.thxmasj.backend.deploy.SqlDatabaseArgs
 import com.github.thxmasj.backend.deploy.SqlDatabaseArgs.sqlDatabaseArgs
 import com.pulumi.Config
+import com.pulumi.Context
 import com.pulumi.core.Output
 import com.pulumi.core.TypeShape
 
 /// The settings of the stack configuration, described in `Pulumi.yaml`
 ///
-/// @param images                  the images of the apps, for `linux/amd64`: local, or in a registry, which the deployment
-///                                pulls them from
+/// @param images                  the images of the apps, for `linux/amd64`: those of the release, or those the stack
+///                                sets, local or in a registry, which the deployment pulls them from
 /// @param eidSigningKey           the private RSA key, as a JWK, which the eID stub signs its ID tokens with on every
 ///                                instance
 /// @param ncpJwks                 the public JWK set of ncp-se, the contact point of Sweden
@@ -64,23 +66,34 @@ internal data class Settings(
     private const val IDENTITY_PROVIDER_IMAGE =
       "ghcr.io/the-backend-project/identity-provider-api:0.6.3@sha256:a71dec6fe3e5d631524f1a2d756873f21af0c3859d6e57ab37097b7ee0d85529"
 
-    /// The settings of the stack, with the defaults of `Pulumi.yaml` for those it doesn't have
+    /// The settings of the stack, with the defaults of `Pulumi.yaml` for those it doesn't have. The images of the four
+    /// processes are those of the release in `release`, or of the latest one, published to the registry `registry` by
+    /// `release.yml`, pinned by digest, but for those the stack sets, as deploy-azure's `Release` finds them. The
+    /// identity provider isn't one of the release's packages, and is read as a setting of its own.
     ///
     /// @param virtualNetworkId the resource id of the virtual network the database gets its private endpoint in
-    fun of(config: Config, virtualNetworkId: Output<String>): Settings {
+    fun of(ctx: Context, virtualNetworkId: Output<String>): Settings {
+      val config = ctx.config()
       val disclosures = config.get("disclosures").orElse("http")
       require(disclosures == "http" || disclosures == "kafka") { "The stack setting disclosures is http or kafka, not $disclosures" }
-      return of(config, disclosures, virtualNetworkId)
+      val release = Release.of(ctx)
+        .image("apiImage", "ncpeh-api")
+        .image("sourcesImage", "ncpeh-sources")
+        .image("portalImage", "ncpeh-portal")
+        .image("treatmentImage", "ncpeh-treatment")
+        .resolve()
+      val images = Images(
+        api = release.get("apiImage"),
+        sources = release.get("sourcesImage"),
+        portal = release.get("portalImage"),
+        treatment = release.get("treatmentImage"),
+        identityProvider = config.get("identityProviderImage").filter { it.isNotBlank() }.orElse(IDENTITY_PROVIDER_IMAGE),
+      )
+      return of(config, images, disclosures, virtualNetworkId)
     }
 
-    private fun of(config: Config, disclosures: String, virtualNetworkId: Output<String>) = Settings(
-      images = Images(
-        api = config.get("apiImage").orElse("ncpeh-api:amd64"),
-        sources = config.get("sourcesImage").orElse("ncpeh-sources:amd64"),
-        portal = config.get("portalImage").orElse("ncpeh-portal:amd64"),
-        treatment = config.get("treatmentImage").orElse("ncpeh-treatment:amd64"),
-        identityProvider = config.get("identityProviderImage").orElse(IDENTITY_PROVIDER_IMAGE),
-      ),
+    private fun of(config: Config, images: Images, disclosures: String, virtualNetworkId: Output<String>) = Settings(
+      images = images,
       signingKeys = config.requireSecret("signingKeys"),
       bootstrapClientSecret = config.requireSecret("bootstrapClientSecret"),
       eidClientSecret = config.requireSecret("eidClientSecret"),

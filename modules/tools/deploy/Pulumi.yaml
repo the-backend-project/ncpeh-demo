@@ -16,22 +16,30 @@ runtime:
   options:
     binary: target/ncpeh-deploy.jar
 config:
+  release:
+    type: string
+    default: ""
+    description: Tag of the release whose images of the four processes are deployed, those of the settings below that aren't set. By default the highest version tag, MAJOR.MINOR.PATCH, of the packages.
+  registry:
+    type: string
+    default: the-backend-project
+    description: Owner of the packages of the release in ghcr.io, which release.yml publishes the images to
   apiImage:
     type: string
-    default: ncpeh-api:amd64
-    description: 'Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-api of the release, pinned by digest.'
   sourcesImage:
     type: string
-    default: ncpeh-sources:amd64
-    description: 'Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-sources of the release, pinned by digest.'
   portalImage:
     type: string
-    default: ncpeh-portal:amd64
-    description: 'Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-portal of the release, pinned by digest.'
   treatmentImage:
     type: string
-    default: ncpeh-treatment:amd64
-    description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-treatment of the release, pinned by digest.'
   identityProviderImage:
     type: string
     default: ghcr.io/the-backend-project/identity-provider-api:0.6.3@sha256:a71dec6fe3e5d631524f1a2d756873f21af0c3859d6e57ab37097b7ee0d85529
