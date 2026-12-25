@@ -343,6 +343,7 @@
 4dd776a610fa3347c5e9d7b3589e238142f0798a1d340766195db5735dde7632  com/pulumi/pulumi/1.40.7/pulumi-1.40.7.jar
 4e244b64e35a0e6b3888da24641039bdbcbf65d3232225c88b4c0f787d2cefa6  com/github/thxmasj/backend/backend-modules/0.5.0/backend-modules-0.5.0.pom
 4e902ec556fc6598b41c2952ec1573edc815037e7330ec4922eab619422686e2  org/codehaus/woodstox/stax2-api/4.2.2/stax2-api-4.2.2.pom
+4eb34a9f461770c0b22275862e162fd95f9a2ac5885e97d6043eb39a83a62d09  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.jar
 4ed44560b07f8448479dfd1e83a422ba4e83e60b36e51b2871ac502a6d5c1bea  org/apache/commons/commons-parent/73/commons-parent-73.pom
 4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar
 4ef1fe0c327fc1521d1d753b0b1c4a875a54bd14ebded3afff0ca395320b6ea9  com/google/api/grpc/proto-google-common-protos/2.17.0/proto-google-common-protos-2.17.0.jar
@@ -636,7 +637,6 @@
 90ea531731508eea75ff9295141c508d7f9a53d1a05f45b80f8f4999521426ef  net/bytebuddy/byte-buddy-parent/1.18.3/byte-buddy-parent-1.18.3.pom
 91359b2cba15324405169d1e2d1ef4b2d016e394d6eae58677c4f0f87f33cb87  io/vavr/vavr-parent/0.10.2/vavr-parent-0.10.2.pom
 91526ee66327c7f50fbb25bd41bfcb916e284414b868e31d50a23004bd7deea7  org/codehaus/plexus/plexus/17/plexus-17.pom
-915e2e2c5b281cb553036c9269d2b59da2e3b08dd577d7c782d4a6a4df632259  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.pom
 9168a03141d8fc7eda21a2360d83cc0412bcbb1d6204d992bd48c2573cb3c6b8  org/apache/commons/commons-compress/1.26.2/commons-compress-1.26.2.jar
 91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff  javax/inject/javax.inject/1/javax.inject-1.jar
 91f7a33096ea69bac2cbaf6d01feb934cac002c48d8c8cfa9c240b40f1ec21df  org/apache/apache/19/apache-19.pom
@@ -761,7 +761,6 @@ a9e19d74f40e123de36c701a525220dabe5e3235436547db7a4fd3c098b7d50b  org/commonmark
 a9eee9d59ac787f9c379ec4f37af7e04f8d62161a1e602a4274014d0dc41b0cb  org/apache/velocity/velocity-engine-core/2.4/velocity-engine-core-2.4.pom
 aa254b373b6f6d46bc9dca86331b072a8ab86eb25ea9921fd439618392e98a16  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.pom
 aa66faa11c11b900d099bfef0ee9fe8485d7e7fc74e87193e1f74572ed9587c5  org/apache/maven/shared/maven-shared-components/42/maven-shared-components-42.pom
-aa6ec1323b59fccdee8403f47ffd2829fa2c29d823c61958caaddf0c0d4bd4cc  com/github/thxmasj/backend/deploy/deploy-azure/0.9.2/deploy-azure-0.9.2.jar
 aafc90ce29fe79bc6a0aeafb2bf6bdeaf979a1b8211493428a2290228170355d  org/codehaus/plexus/plexus-io/3.4.2/plexus-io-3.4.2.pom
 ab19e900abf9030a37f8323e5aceba58d40af88e3b52a058b8e03de48235ca77  jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1.pom
 ab2a8715570438a2e4164d85ad3e8d489eabc38ea5093c2eb8ab7f58403535b5  org/codehaus/plexus/plexus-interpolation/1.28/plexus-interpolation-1.28.jar
@@ -1012,6 +1011,7 @@ e4bb54753c36a27a0e5d70154a5034fedd8feac4282295034bfd483d6c7aae78  com/google/and
 e4ce1376cc2735e1dde220b62ad0913f51297704daad155a33f386bc5db0d9f7  org/checkerframework/checker-qual/3.37.0/checker-qual-3.37.0.jar
 e4ed6c669620366f993920659fe0ac7cbc83d753dbc0dc0eb1e529973af96f23  com/googlecode/javaewah/JavaEWAH/1.2.3/JavaEWAH-1.2.3.pom
 e50cd9ff379f4371f7ff2c2cac517961f3d2f67edf80908753c7bd506b913d7e  org/apache/maven/maven/4.0.0-alpha-9/maven-4.0.0-alpha-9.pom
+e539482249a7811a7babcc6511f9e9bc9d41b5b20b1ab2aea66c83fb41f37a56  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.pom
 e55fe35b95cf499e5092f146c6613984cff896a8947c2f347ab88270f11acb76  org/apache/maven/plugins/maven-compiler-plugin/3.14.0/maven-compiler-plugin-3.14.0.jar
 e56188aa8ce51278006aa90bc7e0f304a81e2f1219f462e7d21f262535cd2795  org/sonatype/forge/forge-parent/5/forge-parent-5.pom
 e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c  com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar
