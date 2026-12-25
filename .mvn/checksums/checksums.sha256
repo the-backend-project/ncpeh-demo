@@ -343,6 +343,7 @@
 4dd776a610fa3347c5e9d7b3589e238142f0798a1d340766195db5735dde7632  com/pulumi/pulumi/1.40.7/pulumi-1.40.7.jar
 4e244b64e35a0e6b3888da24641039bdbcbf65d3232225c88b4c0f787d2cefa6  com/github/thxmasj/backend/backend-modules/0.5.0/backend-modules-0.5.0.pom
 4e902ec556fc6598b41c2952ec1573edc815037e7330ec4922eab619422686e2  org/codehaus/woodstox/stax2-api/4.2.2/stax2-api-4.2.2.pom
+4eb34a9f461770c0b22275862e162fd95f9a2ac5885e97d6043eb39a83a62d09  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.jar
 4ed44560b07f8448479dfd1e83a422ba4e83e60b36e51b2871ac502a6d5c1bea  org/apache/commons/commons-parent/73/commons-parent-73.pom
 4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar
 4ef1fe0c327fc1521d1d753b0b1c4a875a54bd14ebded3afff0ca395320b6ea9  com/google/api/grpc/proto-google-common-protos/2.17.0/proto-google-common-protos-2.17.0.jar
@@ -485,7 +486,6 @@
 6cdee370194f4b9f742d12ef46528042f480d9bdf3de832de2792e1ae9ffc68d  org/apache/maven/doxia/doxia-site-renderer/2.0.0/doxia-site-renderer-2.0.0.jar
 6cf3495fc2e6ac913a2b7f2e03fb5908fb3f229fb06d3358dc45678d5af3e36e  org/apache/commons/commons-parent/65/commons-parent-65.pom
 6d04153355e8f551b96fd3f3f8293cc47eb96da57a1878958fed0e85bf962f6e  com/github/thxmasj/backend/kafka-common/0.3.0/kafka-common-0.3.0.jar
-6d19d741897d7d123e516c3eac7f4a139aa294bbd68ea9382a0b8de07fc0fef2  com/github/thxmasj/backend/deploy/deploy-azure/0.9.5/deploy-azure-0.9.5.jar
 6d60134c7644852574cca4caa37573206b21ff21439fd3203c42785d071166b9  com/github/luben/zstd-jni/1.5.7-4/zstd-jni-1.5.7-4.pom
 6d69339f6ac9afe87be1e018597bf088b9fe53194de7bd30c69a4d905954004a  io/opentelemetry/opentelemetry-api/1.62.0/opentelemetry-api-1.62.0.pom
 6e72870f8a2f49c215f0a07dee97275ed4ca793f988ce6bc416835aa91edb093  ca/uhn/hapi/fhir/org.hl7.fhir.dstu3/6.10.3/org.hl7.fhir.dstu3-6.10.3.jar
@@ -582,7 +582,6 @@
 84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b  com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.jar
 8516fa7406cae7d685c8600cfe42f0d23fe6e39cf98e2159844d497621128790  io/netty/netty-handler-proxy/4.2.22.Final/netty-handler-proxy-4.2.22.Final.jar
 8519be52c3d5adb7f1f7aa7a67e739cf8fc00f57dc80891330101f77708f4c8c  io/opentelemetry/opentelemetry-exporter-sender-okhttp/1.40.0/opentelemetry-exporter-sender-okhttp-1.40.0.jar
-851ab6f4e5ae17629d966796f752a3fff1034bcdd89faaedb0973d41a52ebc78  com/github/thxmasj/backend/deploy/deploy-azure/0.9.5/deploy-azure-0.9.5.pom
 8540247fad9e06baefa8fb45eb313802d019f485f14300e0f9d6b556ed88e753  com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.jar
 857d41dd3d43cd1801f5087ed72682677b255d3ec6c014a0c06eb45e3229150c  com/github/thxmasj/backend/deploy/deploy-azure/0.8.1/deploy-azure-0.8.1.pom
 85ea3985d7fec552d6de6f02d8e18789c3fcd539081eb8c7c444eabf6cb3f7bc  jakarta-regexp/jakarta-regexp/1.4/jakarta-regexp-1.4.jar
@@ -1012,6 +1011,7 @@ e4bb54753c36a27a0e5d70154a5034fedd8feac4282295034bfd483d6c7aae78  com/google/and
 e4ce1376cc2735e1dde220b62ad0913f51297704daad155a33f386bc5db0d9f7  org/checkerframework/checker-qual/3.37.0/checker-qual-3.37.0.jar
 e4ed6c669620366f993920659fe0ac7cbc83d753dbc0dc0eb1e529973af96f23  com/googlecode/javaewah/JavaEWAH/1.2.3/JavaEWAH-1.2.3.pom
 e50cd9ff379f4371f7ff2c2cac517961f3d2f67edf80908753c7bd506b913d7e  org/apache/maven/maven/4.0.0-alpha-9/maven-4.0.0-alpha-9.pom
+e539482249a7811a7babcc6511f9e9bc9d41b5b20b1ab2aea66c83fb41f37a56  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.pom
 e55fe35b95cf499e5092f146c6613984cff896a8947c2f347ab88270f11acb76  org/apache/maven/plugins/maven-compiler-plugin/3.14.0/maven-compiler-plugin-3.14.0.jar
 e56188aa8ce51278006aa90bc7e0f304a81e2f1219f462e7d21f262535cd2795  org/sonatype/forge/forge-parent/5/forge-parent-5.pom
 e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c  com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar
