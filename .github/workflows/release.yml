@@ -56,14 +56,26 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # The labels link the package to this repository and show its version
+      # The labels link the package to this repository and show its version. ghcr.io denies the first push of a new
+      # package while it sets the package up, after the layers are uploaded, so a failed push is tried again a few
+      # times, which uploads only what is missing.
       - name: Build and push the image
         run: |
           image=ghcr.io/the-backend-project/$IMAGE:$VERSION
           docker build --platform linux/amd64 -f modules/apps/$MODULE/Dockerfile -t "$image" \
             --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
             --label org.opencontainers.image.version=$VERSION .
-          docker push "$image"
+          for attempt in 1 2 3 4; do
+            if docker push "$image"; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Pushing $image failed $attempt times"
+              exit 1
+            fi
+            echo "Pushing $image failed, trying again in $((attempt * 30)) seconds"
+            sleep $((attempt * 30))
+          done
           # A deployment pins the image by its digest
           digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
           echo "Published \`$image\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -440,8 +440,9 @@ once the build of `main` has passed, by creating a GitHub release whose tag is t
 
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
 by which a deployment pins the image it runs, as a tag can be pushed again. The workflow `deploy.yml` deploys a release
-to Azure (see [Deploying a release](#deploying-a-release)). If an image fails to build, re-run the
-failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+to Azure (see [Deploying a release](#deploying-a-release)). A push which ghcr.io denies is tried again up to three
+times, 30, 60 and 90 seconds later, as ghcr.io denies the first push of a new package while it sets the package up. If
+an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
 of the four packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend
 project.
