@@ -19,8 +19,9 @@ import com.pulumi.core.Output
 ///
 /// @param urls       the URLs of the apps, known before they are deployed
 /// @param databaseId the resource id of the database the apps with a database share, each in a schema of its own
-/// @param virtualNetworkId the resource id of the virtual network the function apps, and those of the migrate admin
-///                   processes, are integrated with, in which the database has its private endpoint
+/// @param virtualNetworkId the resource id of the virtual network the function apps, and those provisioning the
+///                   database and running the migrate admin processes, are integrated with, in which the database has
+///                   its private endpoint
 /// @param disclosures how the disclosures go from the API to the portal
 internal class Apps(
   urls: Urls,
@@ -54,20 +55,21 @@ internal class Apps(
     val portal: Output<String>,
   )
 
-  /// The stubs of the national services, and of the eID of the country of treatment, which keep nothing. The eID's
-  /// codes are kept in memory, so a code must be redeemed on the instance which issued it: there is one at most.
+  /// The stubs of the national services, and of the eID of the doctors and the citizens, which keep nothing, so that
+  /// any instance can redeem a code another issued: the eID's codes are encrypted with a key derived from its client's
+  /// secret, and its ID tokens signed with the key every instance is given.
   val sources: FunctionsAppArgs = functionsAppArgs(settings.images.sources)
     .environment(environment()
       .variables(mapOf("EID_CLIENT_ID" to "idp"))
       .outputs(mapOf("EID_ISSUER" to urls.sources.applyValue { "$it/eid" }))
-      .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret)))
-    .scale(scale().maximumInstanceCount(1))
+      .secrets(secrets("EID_CLIENT_SECRET" to settings.eidClientSecret, "EID_SIGNING_KEY" to settings.eidSigningKey)))
     .alerts(alerts(settings))
     .virtualNetworkId(virtualNetworkId)
     .build()
 
-  /// The identity provider of the backend project, which signs doctors in with the eID stub and imports the clients of
-  /// the treatment app and the citizen portal. The bootstrap client registers ncp-se once it is deployed.
+  /// The identity provider of the backend project, which signs doctors and patients in with the eID stub and imports
+  /// the clients of the treatment app and the citizen portal. The bootstrap client registers ncp-se once it is
+  /// deployed.
   val identityProvider: FunctionsAppArgs = functionsAppArgs(settings.images.identityProvider)
     .database(database("identity_provider", "IdentityProvider", databaseId, settings))
     .environment(environment()
@@ -75,7 +77,7 @@ internal class Apps(
       .urlVariables(listOf("ISSUER"))
       .outputs(mapOf(
         "UPSTREAM_ISSUER" to urls.sources.applyValue { "$it/eid" },
-        "CLIENTS" to urls.treatment.applyValue { clients(it, settings) },
+        "CLIENTS" to urls.treatment.apply { treatment -> urls.portal.applyValue { portal -> clients(treatment, portal, settings) } },
       ))
       // The bootstrap client id is no secret, but the identity provider requires both or none, also when it migrates,
       // which isn't given the secrets
@@ -142,18 +144,26 @@ internal class Apps(
     .virtualNetworkId(virtualNetworkId)
     .build()
 
-  /// The access log of the citizen portal, which the API delivers the disclosures to over HTTP, or to which the
-  /// Functions host delivers them with the Kafka trigger of the function [DISCLOSURES_FUNCTION]
+  /// The access log of the citizen portal, where patients sign in at the identity provider as the client
+  /// `citizen-portal`, which the API delivers the disclosures to over HTTP, or to which the Functions host delivers
+  /// them with the Kafka trigger of the function [DISCLOSURES_FUNCTION]
   val portal: FunctionsAppArgs = when (disclosures) {
     Disclosures.Http -> functionsAppArgs(settings.images.portal)
       .database(database("ncpeh_portal", "NcpehPortal", databaseId, settings))
-      .environment(environment().outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider)))
+      .environment(environment()
+        .variables(mapOf("CLIENT_ID" to PORTAL_CLIENT_ID))
+        .urlVariables(listOf("URL"))
+        .outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider))
+        .secrets(secrets("CLIENT_SECRET" to settings.citizenPortalClientSecret)))
     is Disclosures.Kafka -> functionsAppArgs(settings.images.portal)
       .database(database("ncpeh_portal", "NcpehPortal", databaseId, settings))
       .environment(environment()
-        .variables(mapOf("KAFKA_TOPIC" to TOPIC, "DISCLOSURES_FUNCTION" to DISCLOSURES_FUNCTION))
+        .variables(mapOf("CLIENT_ID" to PORTAL_CLIENT_ID, "KAFKA_TOPIC" to TOPIC, "DISCLOSURES_FUNCTION" to DISCLOSURES_FUNCTION))
+        .urlVariables(listOf("URL"))
         .outputs(mapOf("TOKEN_ISSUER" to urls.identityProvider))
-        .secrets(disclosures.portal.triggerEnvironment()))
+        .secrets(settings.citizenPortalClientSecret.apply { secret ->
+          disclosures.portal.triggerEnvironment().applyValue { it + ("CLIENT_SECRET" to secret) }
+        }))
       .functions(functions()
         .definitions(listOf(KafkaTrigger(DISCLOSURES_FUNCTION, TOPIC, "ncpeh-portal").definition()))
         .hostExtensions(KafkaTrigger.HOST_EXTENSIONS))
@@ -172,10 +182,12 @@ internal class Apps(
     /// The client the API gets the access tokens it delivers the disclosures to the portal with as, which
     /// compose/register-clients.sh registers with its public keys
     const val API_CLIENT_ID = "ncpeh-api"
+    /// The client of the citizen portal, which signs patients in and looks up the access logs
+    const val PORTAL_CLIENT_ID = "citizen-portal"
 
     /// The clients the identity provider imports: the treatment app, which signs doctors in, and the citizen portal,
-    /// which looks up the access logs, as in compose.yaml
-    fun clients(treatmentUrl: String, settings: Settings): String = GsonBuilder().disableHtmlEscaping().create().toJson(listOf(
+    /// which signs patients in and looks up the access logs, as in compose.yaml
+    fun clients(treatmentUrl: String, portalUrl: String, settings: Settings): String = GsonBuilder().disableHtmlEscaping().create().toJson(listOf(
       mapOf(
         "client_id" to "treatment",
         "secret_hash" to settings.treatmentClientSecretHash,
@@ -183,9 +195,11 @@ internal class Apps(
         "redirect_uris" to listOf("$treatmentUrl/callback"),
       ),
       mapOf(
-        "client_id" to "citizen-portal",
+        "client_id" to PORTAL_CLIENT_ID,
         "secret_hash" to settings.citizenPortalClientSecretHash,
         "scope" to "access-log",
+        "grant_types" to listOf("client_credentials", "authorization_code"),
+        "redirect_uris" to listOf("$portalUrl/callback"),
       ),
     ))
 

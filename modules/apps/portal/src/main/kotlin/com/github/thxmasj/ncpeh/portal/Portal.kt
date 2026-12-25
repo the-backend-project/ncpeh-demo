@@ -4,24 +4,24 @@ import com.github.thxmasj.backend.core.DataType
 import com.github.thxmasj.backend.core.EntitySelector.idEvent
 import com.github.thxmasj.backend.core.EntitySelector.newEntity
 import com.github.thxmasj.backend.core.JsonLinesListener
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.Validated.valid
-import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
 import com.github.thxmasj.backend.core.database.DatabaseClient
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase
 import com.github.thxmasj.backend.http.Headers
-import com.github.thxmasj.backend.http.HttpRequest
 import com.github.thxmasj.backend.http.HttpRequest.Method
 import com.github.thxmasj.backend.http.HttpResponse
-import com.github.thxmasj.backend.http.Masking
 import com.github.thxmasj.backend.http.inbox.AccessTokenVerifier
-import com.github.thxmasj.backend.http.inbox.Form
+import com.github.thxmasj.backend.http.inbox.Cookies
 import com.github.thxmasj.backend.http.inbox.HttpInbox
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest
 import com.github.thxmasj.backend.http.inbox.HttpInboxRequest.parseMessageId
 import com.github.thxmasj.backend.http.inbox.HttpServer
 import com.github.thxmasj.backend.http.inbox.NettyHttpServer
+import com.github.thxmasj.backend.http.inbox.OpenIdConnectClient
+import com.github.thxmasj.backend.http.outbox.JdkHttpClient
 import com.github.thxmasj.backend.transport.kafka.functions.KafkaTriggerFilter
 import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInbox
 import com.github.thxmasj.backend.transport.kafka.inbox.KafkaInboxConsumer
@@ -41,17 +41,19 @@ import reactor.core.publisher.Mono
 /// |--------------------------------------------|--------------------------------------------------------------|
 /// | `GET /patients/{identifier}/disclosures`   | `200 OK` with the disclosures of the patient's summary, as JSON |
 /// | `PUT /disclosures/{request}`               | `201 Created` once the disclosure of the request is logged, also when it is delivered again |
-/// | `GET /log?identifier={identifier}`         | `200 OK` with the page of the patient's log, newest first, as HTML |
-/// | `GET /log`                                 | `200 OK` with the form of the page                           |
+/// | `GET /log`                                 | `200 OK` with the page of the log of the patient signed in, newest first, as HTML, or the start page |
+/// | `GET /signin`                              | `303 See Other` to the identity provider, where the patient signs in with the eID |
+/// | `GET /callback`                            | `303 See Other` to `/log`, with a session cookie, once the patient has signed in |
+/// | `POST /signout`                            | `303 See Other` to `/log`, without the session cookie        |
 /// | `GET /`                                    | `303 See Other` to `/log`                                    |
 ///
 /// A lookup takes an access token of the identity provider with the scope `access-log`, of the citizen portal it
-/// stands in for, which would show a patient their own log only. A disclosure delivered over HTTP takes one with the
-/// scope `disclosures`, of the contact point, and is logged once, however often it is delivered.
+/// stands in for. A disclosure delivered over HTTP takes one with the scope `disclosures`, of the contact point, and is
+/// logged once, however often it is delivered.
 ///
-/// The page takes no token, and shows the log of any patient by their identity number: it is a demo view, which says
-/// so, as the patient's side of the demo can't be shown in a browser otherwise. A real citizen portal would sign the
-/// patient in, and show them their own log only.
+/// The page shows a patient their own log only: they sign in at the identity provider, as the client
+/// `citizen-portal`, which signs them in with the eID, and the page shows the log of the national identity number of
+/// the ID token (see [Sessions]).
 ///
 /// Usage:
 ///
@@ -60,7 +62,9 @@ import reactor.core.publisher.Mono
 ///   Functions, where the app scales to zero and a consumer would stop with it, the Functions host may consume them
 ///   with the Kafka trigger of the function named in `DISCLOSURES_FUNCTION`, and post them to the portal instead. By
 ///   default, the contact point delivers them over HTTP there, as the deployment has no Kafka broker.
-/// - `ncpeh-portal migrate` creates the database schema and exits.
+/// - `ncpeh-portal migrate` creates the database schema, for the role in `DATABASE_ROLE`, and exits, with 1 if it
+///   fails. It reads only the database's settings, and tries again while the database is unavailable, as a serverless
+///   Azure SQL database is while it resumes from auto-pause, for `MIGRATE_TIMEOUT_SECONDS` in all, 180 by default.
 object Portal {
 
   const val SCOPE = "access-log"
@@ -72,6 +76,12 @@ object Portal {
 
   /// The configuration, read from environment variables
   ///
+  /// @param issuer   the identity provider, of `TOKEN_ISSUER`, which issues the access tokens and signs the patients in
+  /// @param url      the URL the patients use the portal at, of `URL`, whose `/callback` is the redirect URI registered
+  ///                 at the identity provider
+  /// @param clientId the client id of the portal at the identity provider, of `CLIENT_ID`
+  /// @param clientSecret its secret, of `CLIENT_SECRET`, or null for a public client
+  /// @param sessionLifetime how long a patient stays signed in, of `SESSION_LIFETIME_SECONDS`
   /// @param kafka    the properties of the Kafka consumer, e.g. `bootstrap.servers`, of `KAFKA_*` variables, without
   ///                 which the portal consumes nothing of its own
   /// @param function the function whose Kafka trigger delivers the disclosures, of `DISCLOSURES_FUNCTION`, or null to
@@ -80,23 +90,37 @@ object Portal {
     val port: Int,
     val database: DatabaseClient.Config,
     val schema: String,
-    val role: String?,
     val issuer: URI?,
     val keys: URI?,
+    val url: URI?,
+    val clientId: String,
+    val clientSecret: String?,
+    val sessionLifetime: Duration,
     val kafka: Map<String, String>,
     val topic: String,
     val function: String?,
   ) {
+    /// Whether the cookies are only sent over HTTPS, which they are unless the portal is served over plain HTTP, e.g.
+    /// locally
+    val secure: Boolean get() = url?.scheme == "https"
+
     companion object {
+
+      /// The schema of the portal, unless `DATABASE_SCHEMA` names another, which `migrate` creates too
+      const val DEFAULT_SCHEMA = "ncpeh_portal"
+
       fun fromEnvironment(env: Map<String, String>): Config {
         val issuer = env["TOKEN_ISSUER"]?.let(URI::create)
         return Config(
           port = env.getOrDefault("PORT", "8080").toInt(),
           database = DatabaseClient.Config.fromEnvironment(env, "mssql"),
-          schema = env.getOrDefault("DATABASE_SCHEMA", "ncpeh_portal"),
-          role = env["DATABASE_ROLE"],
+          schema = env.getOrDefault("DATABASE_SCHEMA", DEFAULT_SCHEMA),
           issuer = issuer,
           keys = env["TOKEN_KEYS_URL"]?.let(URI::create) ?: issuer?.let { URI.create("${it.toString().trimEnd('/')}/.well-known/jwks.json") },
+          url = env["URL"]?.trimEnd('/')?.let(URI::create),
+          clientId = env.getOrDefault("CLIENT_ID", "citizen-portal"),
+          clientSecret = env["CLIENT_SECRET"]?.takeIf { it.isNotBlank() },
+          sessionLifetime = Duration.ofSeconds(env.getOrDefault("SESSION_LIFETIME_SECONDS", "3600").toLong()),
           kafka = mapOf("group.id" to "ncpeh-portal", "auto.offset.reset" to "earliest") +
             env.filterKeys { it.startsWith("KAFKA_") && it != "KAFKA_TOPIC" }
               .mapKeys { it.key.removePrefix("KAFKA_").lowercase().replace('_', '.') },
@@ -110,18 +134,14 @@ object Portal {
   @JvmStatic
   fun main(args: Array<String>) {
     val t0 = System.nanoTime()
-    val config = Config.fromEnvironment(System.getenv())
     when (args.firstOrNull() ?: "serve") {
       "serve" -> {
-        val running = start(config)
+        val running = start(Config.fromEnvironment(System.getenv()))
         println("Listening on port ${running.server.port()} after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
         Runtime.getRuntime().addShutdownHook(Thread { running.close() })
         running.server.awaitClosed()
       }
-      "migrate" -> {
-        migrate(config)
-        println("Migrated schema ${config.schema}")
-      }
+      "migrate" -> Migration.run(System.getenv(), Config.DEFAULT_SCHEMA)
       else -> {
         System.err.println("Usage: ncpeh-portal [serve|migrate]")
         exitProcess(2)
@@ -129,38 +149,45 @@ object Portal {
     }
   }
 
-  /// The portal running: its server, the consumer of the disclosures, if it has one of its own, and the state machine,
-  /// which are closed in this order
-  internal class Running(val server: HttpServer.Listening, val consumer: KafkaInboxConsumer.Running?, val stateMachine: StateMachine) {
+  /// The portal running: its server, the consumer of the disclosures, if it has one of its own, the wake-up of its
+  /// database and the state machine, which are closed in this order
+  internal class Running(
+    val server: HttpServer.Listening,
+    val consumer: KafkaInboxConsumer.Running?,
+    val wakeup: Wakeup,
+    val stateMachine: StateMachine,
+  ) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
       runCatching { consumer?.close() }.onFailure { System.err.println("Failed to stop consuming: $it") }
+      wakeup.close()
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
     }
   }
 
-  internal fun migrate(config: Config) {
-    val role = config.role ?: throw IllegalArgumentException("Environment variable DATABASE_ROLE is required for migration")
-    database.createSchema(DataSourceBuilder(database, config.database).build(), config.schema, role)
-      .timeout(Duration.ofSeconds(30))
-      .block()
-  }
-
   internal fun start(config: Config): Running {
     val issuer = config.issuer ?: throw IllegalArgumentException("Environment variable TOKEN_ISSUER is required")
+    val url = config.url ?: throw IllegalArgumentException("Environment variable URL is required")
     val verifier = AccessTokenVerifier.fetchingKeys(config.keys!!, issuer, null, Clock.systemUTC())
+    val provider = OpenIdConnectClient(OpenIdConnectClient.Config(issuer, config.clientId, config.clientSecret, "openid profile", URI.create("$url/callback")))
+    val sessions = Sessions(provider, Sessions.Settings(config.sessionLifetime, config.secure), JdkHttpClient())
     val kafkaInbox = KafkaInbox.of(listOf(disclosures(config.topic)))
-    val httpInbox = HttpInbox.of(listOf(lookup(verifier), delivery(verifier), page()))
-    val stateMachine = StateMachine(
-      null,
+    // The portal starts without waiting for the database, which may be paused, and shows a page while it wakes up,
+    // if it doesn't answer before the portal listens
+    val pool = Wakeup.pool(database, config.database)
+    val wakeup = Wakeup(pool, Wakeup.EXPECTED, Clock.systemUTC())
+    val httpInbox = HttpInbox.of(listOf(WakeupPage(wakeup).request) + sessions.requests + listOf(lookup(verifier), delivery(verifier)))
+    // Built without connecting to the database, as the database is named. The schema is created by the migrate admin
+    // process.
+    val stateMachine = StateMachine.builder(
       (kafkaInbox.entityTypes() + httpInbox.entityTypes()).distinct(),
-      DataSourceBuilder(database, config.database).buildPooled(),
-      null, // The schema is created by the migrate admin process
+      database,
+      database.client(pool),
       config.schema,
-      null,
-      Clock.systemUTC(),
-      JsonLinesListener(),
     )
+      .clock(Clock.systemUTC())
+      .listener(JsonLinesListener())
+      .build()
     // Either a consumer of the portal's own, or the Functions host posting the disclosures, which comes without
     // credentials, so its filter comes first, or neither, when the contact point delivers them over HTTP
     val consumer = if (config.function == null && config.kafka["bootstrap.servers"] != null)
@@ -175,23 +202,21 @@ object Portal {
         else
           next.apply(request)
       }
-      // The form of the page, and the start page, which leads to it, are answered without the state machine, as is a
-      // request of the page with an identifier which isn't one, with the form and an error
+      // The root, which leads to the page, and the page without a session cookie, which is the start page, are
+      // answered without the state machine
       .filter { request, next ->
         if (request.method() != Method.GET)
           next.apply(request)
         else when (request.uri().path) {
-          "/" -> Mono.just(HttpResponse(303, "See Other", pageHeaders("Location", "/log"), null))
-          "/log" -> when (val identifier = identifier(request)) {
-            null -> Mono.just(html(200, Pages.form(), null))
-            is Identifier.Invalid -> Mono.just(html(400, Pages.form("A Norwegian national identity number or D number has 11 digits.", identifier.text), null))
-            is Identifier.Valid -> next.apply(request)
-          }
+          "/" -> Mono.just(Replies.response(Replies.redirect(Sessions.LOG_PATH), null))
+          Sessions.LOG_PATH ->
+            if (Cookies.value(request, Sessions.SESSION_COOKIE) == null) Mono.just(Replies.response(Replies.html(200, Pages.start()), null))
+            else next.apply(request)
           else -> next.apply(request)
         }
       }
-      .listen(config.port)
-    return Running(server, consumer, stateMachine)
+    wakeup.await(Wakeup.GRACE)
+    return Running(server.listen(config.port), consumer, wakeup, stateMachine)
   }
 
   /// The disclosures published by the contact point, each logged in the access log of its patient, which is created
@@ -224,59 +249,6 @@ object Portal {
         { _, d -> valid(idEvent(AccessLogs.PatientIdentifierClaimed, d.patient, newEntity())) },
       )
       .build("Disclosure delivery", UUID.fromString("f4a7c2e9-1b3d-4e8f-9a6c-0d5e2b7f8c31"))
-
-  /// The identifier of the query of a request of the page, if it has one
-  private sealed interface Identifier {
-    data class Valid(val text: String) : Identifier
-    data class Invalid(val text: String) : Identifier
-  }
-
-  private val identifierPattern = Regex("[0-9]{11}")
-
-  private fun identifier(request: HttpRequest<ByteArray>): Identifier? {
-    val query = try {
-      Form.parse(request.uri().rawQuery)
-    } catch (_: IllegalArgumentException) {
-      emptyMap()
-    }
-    val text = query["identifier"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return if (identifierPattern.matches(text)) Identifier.Valid(text) else Identifier.Invalid(text)
-  }
-
-  /// No script at all, and styles only of the page itself
-  private fun pageHeaders(vararg fields: String): Headers = Headers.builder()
-    .add("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-    .add("X-Content-Type-Options", "nosniff")
-    .add("Referrer-Policy", "same-origin")
-    .add("Cache-Control", "no-store")
-    .also { b -> fields.toList().chunked(2).forEach { (name, value) -> b.add(name, value) } }
-    .build()
-
-  private fun html(status: Int, page: String, correlationId: String?): HttpResponse<ByteArray> = HttpResponse(
-    status,
-    if (status == 200) "OK" else "Bad Request",
-    pageHeaders("Content-Type", "text/html;charset=UTF-8", *(correlationId?.let { arrayOf("X-Correlation-Id", it) } ?: arrayOf())),
-    page.toByteArray(UTF_8),
-  )
-
-  /// A view of the access log of a patient in the page, by their identity number, which the filter in front of the
-  /// inbox has checked. A patient whose summary has never been disclosed has no log, and is viewed as a new entity,
-  /// which is not stored, so that the page says so. The identifier is masked in the events of the request, and the
-  /// page is not kept at all.
-  private fun page(): HttpInboxRequest<String> =
-    HttpInboxRequest
-      .matching { m -> m.method() == Method.GET && m.uri().path == "/log" && identifier(m) is Identifier.Valid }
-      .contentParser { r -> valid((identifier(r) as Identifier.Valid).text) }
-      .masking(Masking.queryParameters("identifier").andResponseBody())
-      .notStored()
-      .process(
-        AccessLogs.AccessLogViewed,
-        AccessLogs.entityType,
-        { r -> r.body() },
-        { _, patient -> valid(idEvent(AccessLogs.PatientIdentifierClaimed, patient, newEntity())) },
-      )
-      .response(AccessLogs.AccessLogReported) { c -> html(200, Pages.log(c.input()), c.correlationId()) }
-      .build("Access log page", UUID.fromString("512fd086-44e2-4f5d-a9ef-42054d9efbdc"))
 
   private val path = Regex("/patients/([0-9]{11})/disclosures")
 

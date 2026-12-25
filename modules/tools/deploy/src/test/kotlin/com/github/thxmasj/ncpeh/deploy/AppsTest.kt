@@ -2,6 +2,7 @@ package com.github.thxmasj.ncpeh.deploy
 
 import com.github.thxmasj.backend.deploy.EventHubsAccess
 import com.github.thxmasj.backend.deploy.FunctionsAppArgs
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Scale.scale
 import com.github.thxmasj.backend.deploy.FunctionsAppName
 import com.github.thxmasj.backend.deploy.SqlDatabaseArgs.sqlDatabaseArgs
 import com.google.gson.JsonParser
@@ -33,8 +34,10 @@ class AppsTest {
     signingKeys = Output.of("""{"keys":[]}"""),
     bootstrapClientSecret = Output.of("bootstrap-secret"),
     eidClientSecret = Output.of("eid-secret"),
+    eidSigningKey = Output.of("eid-key"),
     treatmentClientSecret = Output.of("treatment-secret"),
     treatmentClientSecretHash = "\$2a\$10\$treatment",
+    citizenPortalClientSecret = Output.of("portal-secret"),
     citizenPortalClientSecretHash = "\$2a\$10\$portal",
     ncpClientKey = Output.of("ncp-key"),
     ncpJwks = """{"keys":[]}""",
@@ -122,14 +125,16 @@ class AppsTest {
   }
 
   @Test
-  fun `the stubs have no database, one instance, and are the eID's issuer`() {
+  fun `the stubs have no database, scale as deploy-azure's default, and are the eID's issuer`() {
     val sources = args.getValue("sources:amd64")
     assertThat(sources.database()).isNull()
-    assertThat(sources.scale().maximumInstanceCount()).isEqualTo(1)
+    // The eID keeps nothing, so it isn't held to one instance
+    assertThat(sources.scale()).isEqualTo(scale().build())
     assertThat(environments["sources:amd64"]).isEqualTo(mapOf(
       "EID_ISSUER" to "${url("ncpeh-sources")}/eid",
       "EID_CLIENT_ID" to "idp",
       "EID_CLIENT_SECRET" to "eid-secret",
+      "EID_SIGNING_KEY" to "eid-key",
     ))
   }
 
@@ -155,6 +160,8 @@ class AppsTest {
     assertThat(treatment["grant_types"].asJsonArray.single().asString).isEqualTo("authorization_code")
     val portal = clients.map { it.asJsonObject }.single { it["client_id"].asString == "citizen-portal" }
     assertThat(portal["scope"].asString).isEqualTo("access-log")
+    assertThat(portal["grant_types"].asJsonArray.map { it.asString }).containsExactly("client_credentials", "authorization_code")
+    assertThat(portal["redirect_uris"].asJsonArray.single().asString).isEqualTo("${url("ncpeh-portal")}/callback")
   }
 
   @Test
@@ -235,7 +242,12 @@ class AppsTest {
       "CLIENT_ID" to "ncpeh-api",
       "CLIENT_KEY" to "api-key",
     ))
-    assertThat(httpEnvironments["portal:amd64"]).isEqualTo(mapOf("TOKEN_ISSUER" to url("ncpeh-idp")))
+    assertThat(httpEnvironments["portal:amd64"]).isEqualTo(mapOf(
+      "TOKEN_ISSUER" to url("ncpeh-idp"),
+      "CLIENT_ID" to "citizen-portal",
+      "CLIENT_SECRET" to "portal-secret",
+    ))
+    assertThat(httpArgs.getValue("portal:amd64").environment().urlVariables()).containsExactly("URL")
     assertThat(httpArgs.getValue("portal:amd64").functions().definitions()).isEmpty()
     assertThat(httpArgs.getValue("api:amd64").database()!!.schema()).isEqualTo("ncpeh")
   }

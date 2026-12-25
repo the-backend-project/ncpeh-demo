@@ -24,6 +24,11 @@ class PortalHttpTest {
   }
 
   @Test
+  fun `a database which answers at the start is awake once the portal listens`() {
+    assertThat(portal.running.wakeup.isAwake).isTrue()
+  }
+
+  @Test
   fun `the disclosures delivered are logged in order, once each`() {
     val patient = "17054026641"
     val first = portal.disclosure(patient, "Astrid Lindqvist", "SE")
@@ -53,45 +58,82 @@ class PortalHttpTest {
   }
 
   @Test
-  fun `the page shows the disclosures of the log, newest first, escaped`() {
+  fun `the page shows the disclosures of the log of the patient signed in, newest first, escaped`() {
     val patient = "29118938552"
     val now = java.time.Instant.parse("2026-12-21T10:15:30Z")
     assertThat(portal.deliver(portal.disclosure(patient, "Astrid Lindqvist", "SE", disclosedAt = now.minusSeconds(3600))).statusCode()).isEqualTo(201)
     assertThat(portal.deliver(portal.disclosure(patient, "<script>alert(1)</script>", "DK", disclosedAt = now, purpose = "ETREAT",
       organisation = "Rigshospitalet & co", partial = true)).statusCode()).isEqualTo(201)
+    // Another patient's, which the page doesn't show
+    assertThat(portal.deliver(portal.disclosure("17118938537", "Erik Johansson", "SE")).statusCode()).isEqualTo(201)
     portal.await(patient, 2)
 
-    val page = portal.page("/log?identifier=$patient")
+    val browser = portal.Browser()
+    val callback = browser.signIn(patient, "Kari <Nordmann>")
+    assertThat(callback.statusCode()).describedAs(callback.body()).isEqualTo(303)
+    assertThat(callback.headers().firstValue("Location")).hasValue("/log")
+    assertThat(browser.cookies).containsKey(Sessions.SESSION_COOKIE)
+    assertThat(browser.cookies.keys).noneMatch { it.startsWith(Sessions.SIGN_IN_COOKIE_PREFIX) }
+
+    val page = browser.get("/log")
     assertThat(page.statusCode()).isEqualTo(200)
     assertThat(page.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8")
     assertThat(page.headers().firstValue("Content-Security-Policy")).hasValueSatisfying { assertThat(it).startsWith("default-src 'none'") }
     val body = page.body()
-    assertThat(body).contains("Demo view", "2026-12-21 10:15 UTC", "Denmark (DK)", "ncp-dk", "Emergency treatment", "Partial summary",
-      "Rigshospitalet &amp; co", "Sweden (SE)", "Treatment", "Problem List")
+    assertThat(body).contains("Kari &lt;Nordmann&gt;", "National identity number $patient", "action=\"/signout\"", "2026-12-21 10:15 UTC",
+      "Denmark (DK)", "ncp-dk", "Emergency treatment", "Partial summary", "Rigshospitalet &amp; co", "Sweden (SE)", "Treatment", "Problem List")
     assertThat(body).doesNotContain("<script>").contains("&lt;script&gt;alert(1)&lt;/script&gt;")
+    assertThat(body).doesNotContain("Erik Johansson").doesNotContain("<form method=\"get\"")
     // Newest first
     assertThat(body.indexOf("&lt;script&gt;")).isLessThan(body.indexOf("Astrid Lindqvist"))
   }
 
   @Test
   fun `the page of a patient without disclosures says so`() {
-    val page = portal.page("/log?identifier=01017012345")
+    val browser = portal.Browser()
+    assertThat(browser.signIn("01017012345", "Lars Berg").statusCode()).isEqualTo(303)
+    val page = browser.get("/log")
     assertThat(page.statusCode()).isEqualTo(200)
-    assertThat(page.body()).contains("No one has seen the Patient Summary of this patient.").doesNotContain("<table>")
+    assertThat(page.body()).contains("No one has seen your Patient Summary.").doesNotContain("<table>")
     // Nothing was stored, so the patient has no log still
     assertThat(portal.lookup("01017012345").statusCode()).isEqualTo(400)
   }
 
   @Test
-  fun `the page without an identifier is the form, and with one which isn't is the form with an error`() {
-    val form = portal.page("/log")
-    assertThat(form.statusCode()).isEqualTo(200)
-    assertThat(form.body()).contains("<form method=\"get\" action=\"/log\">").doesNotContain("class=\"message\"")
-    val invalid = portal.page("/log?identifier=%22%3E%3Cb%3E")
-    assertThat(invalid.statusCode()).isEqualTo(400)
-    assertThat(invalid.body()).contains("has 11 digits", "value=\"&quot;&gt;&lt;b&gt;\"").doesNotContain("value=\"\"><b>")
-    val start = portal.page("/")
-    assertThat(start.statusCode()).isEqualTo(303)
-    assertThat(start.headers().firstValue("Location")).hasValue("/log")
+  fun `the page without a session is the start page, where the patient signs in`() {
+    val browser = portal.Browser()
+    val start = browser.get("/log")
+    assertThat(start.statusCode()).isEqualTo(200)
+    assertThat(start.body()).contains("href=\"/signin\"").doesNotContain("<table>")
+    val root = browser.get("/")
+    assertThat(root.statusCode()).isEqualTo(303)
+    assertThat(root.headers().firstValue("Location")).hasValue("/log")
+    // The lookup by identity number is gone
+    assertThat(browser.get("/log?identifier=29118938552").body()).doesNotContain("29118938552")
+  }
+
+  @Test
+  fun `someone whose subject isn't a national identity number, such as a doctor, is refused`() {
+    val browser = portal.Browser()
+    val callback = browser.signIn("se-hcp-1001", "Dr. Astrid Lindqvist")
+    assertThat(callback.statusCode()).isEqualTo(403)
+    assertThat(callback.body()).contains("no Norwegian national identity number")
+    assertThat(browser.cookies).doesNotContainKey(Sessions.SESSION_COOKIE)
+  }
+
+  @Test
+  fun `a patient signed out is shown the start page with the old cookie`() {
+    val browser = portal.Browser()
+    assertThat(browser.signIn("01017012345", "Lars Berg").statusCode()).isEqualTo(303)
+    val token = browser.cookies.getValue(Sessions.SESSION_COOKIE)
+    val signedOut = browser.post("/signout")
+    assertThat(signedOut.statusCode()).isEqualTo(303)
+    assertThat(signedOut.headers().firstValue("Location")).hasValue("/log")
+    assertThat(browser.cookies).doesNotContainKey(Sessions.SESSION_COOKIE)
+    browser.cookies[Sessions.SESSION_COOKIE] = token
+    val page = browser.get("/log")
+    assertThat(page.statusCode()).isEqualTo(303)
+    assertThat(browser.cookies).doesNotContainKey(Sessions.SESSION_COOKIE)
+    assertThat(browser.get("/log").body()).contains("href=\"/signin\"")
   }
 }

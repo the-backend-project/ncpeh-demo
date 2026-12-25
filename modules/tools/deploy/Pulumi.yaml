@@ -6,7 +6,7 @@
 # and configure a stack with bin/configure-azure.sh, which makes the keys and secrets below.
 #
 # Pulumi requires every key declared below without a default, so a setting the program takes only when given, such as
-# databaseAutoPauseDelay, isn't declared: the settings are all in the table of "Deploying to Azure" in the README.
+# databaseAutoPauseDelay, isn't declared: the settings are all in the table of "Deploying to Azure" in README.en.md.
 # ConfigurationTest checks that Pulumi.demo.yaml sets every key required here.
 
 name: ncpeh
@@ -16,22 +16,30 @@ runtime:
   options:
     binary: target/ncpeh-deploy.jar
 config:
+  release:
+    type: string
+    default: ""
+    description: Tag of the release whose images of the four processes are deployed, those of the settings below that aren't set. By default the highest version tag, MAJOR.MINOR.PATCH, of the packages.
+  registry:
+    type: string
+    default: the-backend-project
+    description: Owner of the packages of the release in ghcr.io, which release.yml publishes the images to
   apiImage:
     type: string
-    default: ncpeh-api:amd64
-    description: 'Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the API, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-api of the release, pinned by digest.'
   sourcesImage:
     type: string
-    default: ncpeh-sources:amd64
-    description: 'Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the stubs of the national services and of the eID, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-sources of the release, pinned by digest.'
   portalImage:
     type: string
-    default: ncpeh-portal:amd64
-    description: 'Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the access log of the citizen portal, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-portal of the release, pinned by digest.'
   treatmentImage:
     type: string
-    default: ncpeh-treatment:amd64
-    description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from'
+    default: ""
+    description: 'Image of the application of the country of treatment, for linux/amd64: local, or in a registry, which the deployment pulls it from. By default the package ncpeh-treatment of the release, pinned by digest.'
   identityProviderImage:
     type: string
     default: ghcr.io/the-backend-project/identity-provider-api:0.6.3@sha256:a71dec6fe3e5d631524f1a2d756873f21af0c3859d6e57ab37097b7ee0d85529
@@ -47,7 +55,11 @@ config:
   eidClientSecret:
     type: string
     secret: true
-    description: The secret the identity provider authenticates with at the eID stub
+    description: The secret the identity provider authenticates with at the eID stub, which the stub also derives the key of its codes from
+  eidSigningKey:
+    type: string
+    secret: true
+    description: The private RSA key, as a JWK, which the eID stub signs its ID tokens with on every instance, made by generate-key of its jar or image
   treatmentClientSecret:
     type: string
     secret: true
@@ -55,9 +67,13 @@ config:
   treatmentClientSecretHash:
     type: string
     description: The BCrypt hash of treatmentClientSecret, which the identity provider imports the client with
+  citizenPortalClientSecret:
+    type: string
+    secret: true
+    description: The secret of the client citizen-portal, which the citizen portal signs patients in and looks up the access logs as
   citizenPortalClientSecretHash:
     type: string
-    description: The BCrypt hash of the secret of the client citizen-portal, which looks up the access logs
+    description: The BCrypt hash of citizenPortalClientSecret, which the identity provider imports the client with
   ncpClientKey:
     type: string
     secret: true
@@ -105,4 +121,4 @@ config:
   deployerIp:
     type: string
     default: ""
-    description: Public IP address of the deploying machine, let through the database's firewall. Looked up by default.
+    description: Public IP address of the deploying machine, the only one let through to the function apps provisioning the database and running the migrate admin processes. Looked up by default.

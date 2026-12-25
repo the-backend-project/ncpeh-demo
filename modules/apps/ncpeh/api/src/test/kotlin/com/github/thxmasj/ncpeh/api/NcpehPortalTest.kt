@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.api
 
 import com.github.thxmasj.backend.core.DataType
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.ncpeh.sources.Patients
 import com.github.thxmasj.ncpeh.sources.Sources
 import com.nimbusds.jose.JOSEObjectType
@@ -33,6 +34,7 @@ import java.time.Instant
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
@@ -97,10 +99,13 @@ class NcpehPortalTest {
       }
       start()
     }
-    Ncpeh.migrate(config("testadmin", "Please_hide_me_too!", 0))
+    Migration.migrate(environment("testadmin", "Please_hide_me_too!", 0), Config.DEFAULT_SCHEMA)
     val port = java.net.ServerSocket(0).use { it.localPort }
     url = "http://localhost:$port"
-    running = Ncpeh.start(config("testlogin", "Please_hide_me!", port))
+    running = Ncpeh.start(Config.fromEnvironment(environment("testlogin", "Please_hide_me!", port)))
+    // The summaries are answered within the server's response timeout however busy the machine is, as the profiles
+    // are parsed by then
+    running.warmUp.get(5, TimeUnit.MINUTES)
   }
 
   @AfterAll
@@ -111,9 +116,9 @@ class NcpehPortalTest {
     if (::sources.isInitialized) sources.stop(0)
   }
 
-  private fun config(user: String, password: String, port: Int): Config {
+  private fun environment(user: String, password: String, port: Int): Map<String, String> {
     val sourcesUrl = "http://localhost:${sources.address.port}"
-    return Config.fromEnvironment(mapOf(
+    return mapOf(
       "PORT" to port.toString(),
       "DATABASE_HOST" to "localhost",
       "DATABASE_PORT" to "11433",
@@ -131,7 +136,7 @@ class NcpehPortalTest {
       "PORTAL_URL" to "http://localhost:${portal.address.port}",
       "CLIENT_ID" to "ncpeh-api",
       "CLIENT_KEY" to apiKey.toJSONString(),
-    ))
+    )
   }
 
   @Test

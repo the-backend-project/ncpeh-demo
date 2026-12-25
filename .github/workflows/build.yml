@@ -137,10 +137,11 @@ jobs:
         uses: the-backend-project/agents/.github/actions/set-up-maven@main
         with:
           servers: github github-transport-kafka github-deploy-azure
-      # bin/generate-keys.sh and bin/check-compose.sh run bin/NcpClient.java with the libraries of the API
-      - name: Build the jars of the API
+      # bin/generate-keys.sh and bin/check-compose.sh run bin/NcpClient.java with the libraries of the API, and
+      # bin/generate-keys.sh the jar of the stubs, which makes the eID stub's key
+      - name: Build the jars of the API and the stubs
         run: |
-          mvn -B package -DskipTests -pl :ncpeh-api -am \
+          mvn -B package -DskipTests -pl :ncpeh-api,:ncpeh-sources -am \
             -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

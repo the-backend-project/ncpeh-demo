@@ -1,6 +1,7 @@
 package com.github.thxmasj.ncpeh.api
 
 import com.github.thxmasj.backend.core.JsonLinesListener
+import com.github.thxmasj.backend.core.Migration
 import com.github.thxmasj.backend.core.StateMachine
 import com.github.thxmasj.backend.core.database.DataSourceBuilder
 import com.github.thxmasj.backend.core.database.Database
@@ -24,6 +25,7 @@ import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import kotlin.system.exitProcess
 import reactor.core.publisher.Mono
 
@@ -36,7 +38,10 @@ import reactor.core.publisher.Mono
 ///   `KAFKA_BOOTSTRAP_SERVERS` is set, as in Compose, and otherwise delivers them to the citizen portal at `PORTAL_URL`
 ///   over HTTP, with an access token of the identity provider it gets as the client `CLIENT_ID`, authenticated with
 ///   the private key `CLIENT_KEY`, as on Azure, which spares the deployment a Kafka broker.
-/// - `ncpeh-api migrate` creates the database schema and exits. Run it as a one-off admin process before serving.
+/// - `ncpeh-api migrate` creates the database schema, for the role in `DATABASE_ROLE`, and exits, with 1 if it fails.
+///   It reads only the database's settings, and tries again while the database is unavailable, as a serverless Azure
+///   SQL database is while it resumes from auto-pause, for `MIGRATE_TIMEOUT_SECONDS` in all, 180 by default. Run it as
+///   a one-off admin process before serving.
 object Ncpeh {
 
   // The application is configured and deployed for SQL Server, including Azure SQL
@@ -45,19 +50,15 @@ object Ncpeh {
   @JvmStatic
   fun main(args: Array<String>) {
     val t0 = System.nanoTime()
-    val config = Config.fromEnvironment(System.getenv())
     when (args.firstOrNull() ?: "serve") {
       "serve" -> {
-        val running = start(config)
+        val running = start(Config.fromEnvironment(System.getenv()))
         println("Listening on port ${running.server.port()} after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
         // A container runtime stops the process with SIGTERM, which runs the shutdown hooks
         Runtime.getRuntime().addShutdownHook(Thread { running.close() })
         running.server.awaitClosed()
       }
-      "migrate" -> {
-        migrate(config)
-        println("Migrated schema ${config.schema}")
-      }
+      "migrate" -> Migration.run(System.getenv(), Config.DEFAULT_SCHEMA)
       else -> {
         System.err.println("Usage: ncpeh-api [serve|migrate]")
         exitProcess(2)
@@ -67,7 +68,14 @@ object Ncpeh {
 
   /// The API serving, with its state machine and the producer of the disclosures, if they are published to Kafka,
   /// which are closed in this order
-  internal class Running(val server: HttpServer.Listening, val stateMachine: StateMachine, val producer: KafkaOutboxProducer?) {
+  ///
+  /// @param warmUp the warm-up of the validator, which completes once it is done
+  internal class Running(
+    val server: HttpServer.Listening,
+    val stateMachine: StateMachine,
+    val producer: KafkaOutboxProducer?,
+    val warmUp: CompletableFuture<Void>,
+  ) {
     fun close() {
       runCatching { server.close() }.onFailure { System.err.println("Failed to stop listening: $it") }
       runCatching { stateMachine.close() }.onFailure { System.err.println("Failed to stop the state machine: $it") }
@@ -75,17 +83,9 @@ object Ncpeh {
     }
   }
 
-  /// Creates the schema if it does not exist, and fails if it exists with a different structure
-  internal fun migrate(config: Config) {
-    val role = config.required(config.role, "DATABASE_ROLE")
-    database.createSchema(DataSourceBuilder(database, config.database).build(), config.schema, role)
-      .timeout(Duration.ofSeconds(30))
-      .block()
-  }
-
   internal fun start(config: Config): Running {
-    // Reads the indexes of the FHIR packages: the first summary waits while the profiles it is validated against are
-    // parsed
+    // Reads the indexes of the FHIR packages, and parses the profiles the summaries are validated against when it is
+    // warmed up, once the API listens
     val validator = SummaryValidator.create()
     val producer = config.kafka.takeIf { it.isNotEmpty() }?.let(::KafkaOutboxProducer)
     val publication = if (producer != null) PatientSummaries.Publication.Kafka(producer, config.topic) else portal(config)
@@ -109,7 +109,19 @@ object Ncpeh {
     val proofs = DPoPProofs(config.required(config.url, "API_URL"), Clock.systemUTC())
     val inbox = Api.inbox(summaries, verifier, proofs)
     val stateMachine = stateMachine(config, inbox)
-    return Running(serve(stateMachine, inbox, config.port), stateMachine, producer)
+    val server = serve(stateMachine, inbox, config.port)
+    return Running(server, stateMachine, producer, warmUp(validator))
+  }
+
+  /// Warms the validator up on a thread of its own, so that starting isn't slowed down by it, while the first summary
+  /// asked for, if it comes before the warm-up is done, waits only for what is still to be parsed
+  private fun warmUp(validator: SummaryValidator): CompletableFuture<Void> {
+    val t0 = System.nanoTime()
+    return CompletableFuture.runAsync(validator::warmUp) { Thread.ofPlatform().name("validator-warm-up").daemon().start(it) }
+      .whenComplete { _, e ->
+        if (e == null) println("Warmed up the validator after ${Duration.ofNanos(System.nanoTime() - t0).toMillis()} ms")
+        else System.err.println("Failed to warm up the validator: $e")
+      }
   }
 
   /// The delivery of the disclosures to the portal over HTTP, with access tokens of the scope `disclosures`, which the

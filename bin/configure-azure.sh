@@ -3,23 +3,24 @@
 # the keys and secrets of the demo, which bin/generate-keys.sh makes for compose.yaml. A setting the stack has already
 # is kept, so running it again only adds what is missing. Run from the repository root after `mvn package`, as it makes
 # the signing keys of the identity provider with its image, the stack's identityProviderImage or else the one of
-# compose.yaml, the keys of ncp-se and of the API's client ncpeh-api with bin/NcpClient.java and the libraries of the
-# API, and the hashes of the clients' secrets with the deployment's jar. See "Deploying to Azure" in the README.
+# compose.yaml, the signing key of the eID stub with its jar, the keys of ncp-se and of the API's client ncpeh-api with
+# bin/NcpClient.java and the libraries of the API, and the hashes of the clients' secrets with the deployment's jar. See
+# "Deploying to Azure" in README.en.md.
 #
 #   bin/configure-azure.sh <stack> [region]
 #
 # The region defaults to swedencentral, where the deployment of deploy-azure has been tested.
 # A new stack's secrets are encrypted by the secrets provider in PULUMI_SECRETS_PROVIDER, if set, such as the key in
 # Key Vault that bin/bootstrap-github.sh of deploy-azure makes for the workflow
-# deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in the README.
-# The deployment needs curl besides, which calls the function apps running the migrate admin processes, so this checks
-# that it is there.
+# deploy.yml, and otherwise by Pulumi's default. See "Deploying a release" in README.en.md.
+# The deployment needs curl besides, which calls the function apps provisioning the database and running the migrate
+# admin processes, so this checks that it is there.
 set -e
 cd "$(dirname "$0")/.."
 [ -n "$1" ] || { echo "Usage: bin/configure-azure.sh <stack> [region]" >&2; exit 2; }
 stack=$1
 region=${2:-swedencentral}
-command -v curl > /dev/null || { echo "The deployment needs curl, which calls the migrate function apps" >&2; exit 1; }
+command -v curl > /dev/null || { echo "The deployment needs curl, which calls the provisioning and migrate function apps" >&2; exit 1; }
 
 pulumi() {
   command pulumi --cwd modules/tools/deploy --stack "$stack" "$@"
@@ -50,6 +51,8 @@ fi
 for name in bootstrapClientSecret eidClientSecret; do
   has "$name" || openssl rand -hex 32 | tr -d '\n' | secret "$name"
 done
+# The key the eID stub signs its ID tokens with, the same on all its instances
+has eidSigningKey || java -jar modules/apps/sources/target/ncpeh-sources.jar generate-key | tr -d '\n' | secret eidSigningKey
 
 # The clients the identity provider imports, with the BCrypt hashes of their secrets
 for client in treatment citizenPortal; do

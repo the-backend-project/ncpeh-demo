@@ -26,9 +26,20 @@ class SummaryValidator private constructor(private val validator: FhirValidator)
       .filter { it.severity == ResultSeverityEnum.ERROR || it.severity == ResultSeverityEnum.FATAL }
       .map { "${it.locationString}: ${it.message}" }
 
+  /// Parses what a summary is validated against, and generates the snapshots of the profiles, by validating a summary
+  /// the contact point assembled of a patient of the stubs of the national services, which has an entry of each
+  /// profile, so that the first summary asked for doesn't wait for it. It takes a few seconds, and longer on a busy
+  /// machine.
+  fun warmUp() {
+    errors(javaClass.getResource(WARM_UP_SUMMARY)!!.readText())
+  }
+
   companion object {
 
     const val BUNDLE_PROFILE = "http://hl7.eu/fhir/eps/StructureDefinition/bundle-eu-eps"
+
+    /// The summary the validator is warmed up with, on the class path
+    internal const val WARM_UP_SUMMARY = "/fhir/warm-up-summary.json"
 
     /// The packages in fhir/packages on the class path, first the profiles the summaries follow, then those they are
     /// built on
@@ -44,8 +55,9 @@ class SummaryValidator private constructor(private val validator: FhirValidator)
       "hl7.terminology.r4-7.1.0",
     )
 
-    /// Creates the validator, which reads the packages' indexes and parses nothing yet: the first summary validated
-    /// waits while the profiles, value sets and code systems it needs are parsed, and their snapshots generated
+    /// Creates the validator, which reads the packages' indexes and parses nothing yet: the first summary validated,
+    /// unless it is warmed up first, waits while the profiles, value sets and code systems it needs are parsed, and
+    /// their snapshots generated
     fun create(): SummaryValidator {
       val context = FhirContext.forR4Cached()
       val profiles = PackageValidationSupport(context, packages.map { javaClass.getResourceAsStream("/fhir/packages/$it.tgz")!! })

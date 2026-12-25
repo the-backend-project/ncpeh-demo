@@ -1,5 +1,6 @@
 package com.github.thxmasj.ncpeh.treatment
 
+import com.github.thxmasj.backend.core.Migration
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.ECDSAVerifier
@@ -55,6 +56,8 @@ class TreatmentTest {
   /// The requests the contact point received, by their identifier
   private val lookups = CopyOnWriteArrayList<Pair<String, Map<String, String?>>>()
   private val assertionsVerified = CopyOnWriteArrayList<String>()
+  /// The subject of the ID tokens the identity provider issues
+  @Volatile private var subject = "doctor-1"
 
   @BeforeAll
   fun setUp() {
@@ -67,11 +70,11 @@ class TreatmentTest {
       createContext("/") { exchange -> contactPoint(exchange) }
       start()
     }
-    Treatment.migrate(config("testadmin", "Please_hide_me_too!", 0))
+    Migration.migrate(environment("testadmin", "Please_hide_me_too!", 0), Config.DEFAULT_SCHEMA)
     // The port is chosen first, as the redirect URI registered at the identity provider has it
     val port = java.net.ServerSocket(0).use { it.localPort }
     url = "http://localhost:$port"
-    running = Treatment.start(config("testlogin", "Please_hide_me!", port))
+    running = Treatment.start(Config.fromEnvironment(environment("testlogin", "Please_hide_me!", port)))
   }
 
   @AfterAll
@@ -81,7 +84,7 @@ class TreatmentTest {
     if (::idp.isInitialized) idp.stop(0)
   }
 
-  private fun config(user: String, password: String, port: Int) = Config.fromEnvironment(mapOf(
+  private fun environment(user: String, password: String, port: Int) = mapOf(
     "PORT" to port.toString(),
     "DATABASE_HOST" to "localhost",
     "DATABASE_PORT" to "11433",
@@ -99,7 +102,18 @@ class TreatmentTest {
     "NCPEH_URL" to "http://localhost:${ncpeh.address.port}/fhir",
     "PROFESSIONAL_ORGANISATION" to "Karolinska",
     "LOOKUP_TIMEOUT_MILLIS" to "5000",
-  ))
+  )
+
+  @Test
+  fun `a database which answers at the start shows no page of the start-up`() {
+    assertThat(running.wakeup.isAwake).isTrue()
+    val start = HttpClient.newHttpClient().send(
+      HttpRequest.newBuilder(URI.create("$url/")).header("Accept", "text/html").GET().build(),
+      HttpResponse.BodyHandlers.ofString(),
+    )
+    assertThat(start.statusCode()).isEqualTo(200)
+    assertThat(start.body()).contains("Sign in").doesNotContain("Starting up")
+  }
 
   @Test
   fun `a doctor signs in and sees the summary of a patient`() {
@@ -185,6 +199,22 @@ class TreatmentTest {
   }
 
   @Test
+  fun `a citizen, whose subject is a national identity number, is refused`() {
+    val browser = Browser()
+    subject = KNOWN
+    val callback = try {
+      val signIn = browser.get("/signin")
+      val authorize = browser.get(signIn.headers().firstValue("Location").orElseThrow())
+      browser.get(authorize.headers().firstValue("Location").orElseThrow())
+    } finally {
+      subject = "doctor-1"
+    }
+    assertThat(callback.statusCode()).isEqualTo(403)
+    assertThat(callback.body()).contains("Only doctors can sign in here")
+    assertThat(browser.cookies).doesNotContainKey(Sessions.SESSION_COOKIE)
+  }
+
+  @Test
   fun `the health check answers`() {
     val response = Browser().get("/health")
     assertThat(response.statusCode()).isEqualTo(200)
@@ -253,7 +283,7 @@ class TreatmentTest {
             val idToken = SignedJWT(
               JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.keyID).build(),
               JWTClaimsSet.Builder()
-                .issuer(issuer).audience("treatment").subject("doctor-1").claim("name", "Astrid Lindqvist").claim("nonce", nonce)
+                .issuer(issuer).audience("treatment").subject(subject).claim("name", "Astrid Lindqvist").claim("nonce", nonce)
                 .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plusSeconds(300)))
                 .build(),
             ).apply { sign(RSASSASigner(signingKey)) }.serialize()
