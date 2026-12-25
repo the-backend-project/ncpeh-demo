@@ -28,7 +28,6 @@
 0603858b83f7c150887639fe51b96dfec885c8dc5d44a3b5456c4da0e2c16b96  ca/uhn/hapi/fhir/hapi-deployable-pom/9.0.1/hapi-deployable-pom-9.0.1.pom
 0614b78ce484ce33670dc842b75efc8961af9bd6145edb65a34865dc521629de  org/xmlresolver/xmlresolver/6.0.23/xmlresolver-6.0.23-data.jar
 0615b429e3a21a0d6bd925d09ede2937892034272b4cd04bb9ab617d57e72b42  org/jboss/jboss-parent/52/jboss-parent-52.pom
-063c0eb0403e00b12427f85a77b684fbbf24cdb59e351d1c71d1f29bb9f4aa8a  com/github/thxmasj/backend/kafka-common/0.3.1/kafka-common-0.3.1.jar
 069e78b537108dc6124a67073fc998264791f6b6499e955a38e72bb3e4fe1adf  org/codehaus/plexus/plexus-xml/4.0.4/plexus-xml-4.0.4.jar
 06b492b0244a82434470161f851b247271ec8fdaeea1c29de98abde066f80c64  org/apache/maven/shared/maven-filtering/3.5.0/maven-filtering-3.5.0.pom
 06d3cdd58a0bcec206558ade256147aade63a166b042ef53215df6c51206d920  org/apache/maven/shared/maven-dependency-tree/3.3.0/maven-dependency-tree-3.3.0.pom
@@ -101,6 +100,7 @@
 171a340796daf371f0480e1d5089262e0e438652bf80d82eca43b253a8283464  org/springframework/spring-framework-bom/6.2.18/spring-framework-bom-6.2.18.pom
 1752b2bf979c73493dbe6fc86b39552182c69fe7e75444781c3f5a7d1deefb36  org/jetbrains/kotlin/kotlin-build-tools-impl/2.5.0/kotlin-build-tools-impl-2.5.0.pom
 17e81388d88ba61c4055450ec90a32ee30acd07f46dc6e31e096b8e53735f4b2  org/apache/maven/shared/maven-shared-components/39/maven-shared-components-39.pom
+180ff0ae0a0506add74de7e8fab5ab8ebc9ab36cd11ebdbfafce50780790de08  com/github/thxmasj/backend/kafka-common/0.3.2/kafka-common-0.3.2.jar
 1838d132479005b4b7459b798e9d9915515090c288082fdcd86db0b10983a24c  org/sonatype/forge/forge-parent/4/forge-parent-4.pom
 186d6bf18ff64a4351bc9326613e4d4f37ad0a25aee7306837ed9a3844022617  org/jetbrains/kotlin/kotlin-daemon-embeddable/2.5.0/kotlin-daemon-embeddable-2.5.0.pom
 18b4a1b0a65c0d6b7cf9cd48ee9f3467b6deb8ace4c1309522c184f94c4cfa2e  org/codehaus/plexus/plexus-containers/1.5.4/plexus-containers-1.5.4.pom
@@ -154,6 +154,7 @@
 21b6b1b9d9fccfdbd8b26f476490d93a038ac8075d75c96ebb49a08b45d205d9  org/jetbrains/kotlin/kotlin-scripting-compiler-embeddable/2.5.0/kotlin-scripting-compiler-embeddable-2.5.0.pom
 21c4b0286f4b20069577ff4b20978a85c100ac8a46b6f1c8672fbaab337bc3f2  org/junit/junit-bom/5.10.1/junit-bom-5.10.1.pom
 223c4b2e7433789b01e95e9cd1d550b79301dd3ed2677cb7ba5fcce0fa1c1961  io/netty/netty-codec-compression/4.2.22.Final/netty-codec-compression-4.2.22.Final.pom
+223e086bc86c0e143a65f37e5ccc3124d3c9fde43827c079952abcad12747555  com/github/thxmasj/backend/kafka-functions/0.3.2/kafka-functions-0.3.2.jar
 2283fb0bb5cec9f7524cba93498c6e89739aac5edd25d3a418f0fc4f6ce30007  org/apache/maven/resolver/maven-resolver-util/1.9.25/maven-resolver-util-1.9.25.pom
 22940ad79639d7272381fa390937a59ca4eaacbde8ac3bce8068e39e20e9a59c  com/microsoft/sqlserver/mssql-jdbc/13.6.3.jre11/mssql-jdbc-13.6.3.jre11.pom
 22a5a7c25e445560604cb0e1e5cc3d3af2669a0549c3d7db8265dcf8d8ebb4e3  org/codehaus/plexus/plexus-archiver/4.11.0/plexus-archiver-4.11.0.pom
@@ -166,9 +167,9 @@
 24822b246a2da324006fc5a1c940b1d2cf9cd716e530155c39fea695d5ab01c4  com/google/errorprone/error_prone_annotations/2.52.0/error_prone_annotations-2.52.0.jar
 24b94bb7f5cac77c3853252daa64d37c3c13c9732e9eff2a5a023663193bf5b4  com/github/thxmasj/backend/backend-parent/0.6.0/backend-parent-0.6.0.pom
 24f2e52bde65e2dc9cfcebb2fc22d8de0edb3726925ccf80b13db4eeb515a302  org/apache/commons/commons-parent/14/commons-parent-14.pom
-2584388b213357702e0426767c74c41115fcfac7fc42bf227abc06d1c2b27a7d  com/github/thxmasj/backend/kafka-outbox/0.3.1/kafka-outbox-0.3.1.jar
 258fb4788b8e1bd986f9aed14269669412da88c7bb289b747878d4353f6168aa  net/sf/saxon/Saxon-HE/13.0/Saxon-HE-13.0.jar
 25a17abcbd162cf65dfae5bd7400611d19e424d679e132e9a9228346c6d78d42  org/apache/maven/doxia/doxia-site-model/2.0.0/doxia-site-model-2.0.0.pom
+263ac92e042562b317f30be425a2766ee5aed27da45192d73c19e9015f6daa4c  com/github/thxmasj/backend/kafka-common/0.3.2/kafka-common-0.3.2.pom
 26e702b881d57ae4ee88d02c00940ba64063705ee69205ae8958bf839a8b06b1  org/apache/maven/maven-xml-impl/4.0.0-alpha-9/maven-xml-impl-4.0.0-alpha-9.jar
 27ef130e32c236090e408fb5498d94cb9ea26d14070fb1c8985d607b62d098d1  org/codehaus/plexus/plexus-utils/3.6.0/plexus-utils-3.6.0.jar
 28ebb2998bc7d7acb25078526971640892000f3413586ff42d611f1043bfec30  commons-io/commons-io/2.5/commons-io-2.5.pom
@@ -181,7 +182,6 @@
 29aa95d615b14463dd8ca6bf4ed82bb175763159c73201c6adf08549ec4deb31  com/github/thxmasj/backend/backend-parent/0.6.4/backend-parent-0.6.4.pom
 29b2628d0f028119715916849c19eed45b32cdc67eb13551798c73afa4aa23d6  org/apache/maven/maven-api-xml/4.0.0-alpha-9/maven-api-xml-4.0.0-alpha-9.jar
 2a5fb485722ea7c807b41c98baf3813e101ae3b4a11510eb8af8004721068adc  com/github/thxmasj/backend/transport-kafka-parent/0.2.0/transport-kafka-parent-0.2.0.pom
-2a70518f4ce0cfc4eec788620ccb6923c86ee89f271e3b04e69746f2306499dd  com/github/thxmasj/backend/kafka-functions/0.3.1/kafka-functions-0.3.1.pom
 2b1a1c0b60f840ab6488def04cb7769c6f7da32f64c476b38b06b9951890231f  org/apache/maven/surefire/surefire-booter/3.7.0/surefire-booter-3.7.0.pom
 2b3f02f2d0ec3e95884f9ab415596ce627492469c2d8fd75e3fb00fb69532c44  org/sonatype/sisu/sisu-guice/2.1.7/sisu-guice-2.1.7.pom
 2b73ff73bcafdaab15b71b8bec4bc31096dee30fdce5c0d444684813283fee3d  io/projectreactor/netty/reactor-netty-core/1.4.0/reactor-netty-core-1.4.0.jar
@@ -225,6 +225,7 @@
 33e2343d272b0129b8cb60736d45358bdfff268aa11768f14b174f6acfc88609  io/netty/netty-codec-socks/4.2.22.Final/netty-codec-socks-4.2.22.Final.pom
 34551c6c8d72a4a2215fd05fdcf2f4e693eff99e6e54632bd57cf2674478e293  com/fasterxml/jackson/core/jackson-core/2.22.1/jackson-core-2.22.1.pom
 348d4e7c131be6114c854a719ce7a44307a7c39bd366084977b24fd29ad0edb4  org/apache/commons/commons-parent/81/commons-parent-81.pom
+349d233343bffc1805d63702b515284a460cdbfbfbc0aca88d45b7d558a489f9  com/github/thxmasj/backend/transport-kafka-libs/0.3.2/transport-kafka-libs-0.3.2.pom
 34d5a18f424b317b0883626b600e689bcdc85dc7873b6c9dc3c47329c2ca886f  com/github/thxmasj/backend/kafka-functions/0.3.0/kafka-functions-0.3.0.jar
 34f38c5d5e8bcb32cbd2d11e44bc12725be1ccdb87c3c96000af57fd81df6e64  org/ow2/asm/asm/9.10/asm-9.10.jar
 351a3d34f0886942268efcf291708c48dfadce7f2643837efdb4a6954d4e6c62  org/slf4j/slf4j-bom/2.0.20/slf4j-bom-2.0.20.pom
@@ -266,7 +267,6 @@
 3e49037174820bbd0df63420a977255886398954c2a06291fa61f727ac35b377  org/apache/apache/29/apache-29.pom
 3e7e902f492c973cf210ddb8267843a3b65e83f5067467e2f4d9af0051f6b8b9  org/codehaus/plexus/plexus-velocity/2.2.0/plexus-velocity-2.2.0.jar
 3eac1e2e9a757e5c2ca97c6a65fee56c65745e0d39ee944306bda98f1c161f73  net/sf/saxon/Saxon-HE/13.0/Saxon-HE-13.0.pom
-3eed1a4eccc867cb8ee552bf02d48fb6ade3b7a92b3542a95597bdb4ec35f598  com/github/thxmasj/backend/kafka-inbox/0.3.1/kafka-inbox-0.3.1.pom
 3f028153a585c59f558b3e43a7c9809a601a8bb5e91061d6c658fffa24cb8e26  com/google/api/grpc/proto-google-common-protos/2.17.0/proto-google-common-protos-2.17.0.pom
 3f208596d71e0839b253a490af49a36ef7fdb451be90a42ab1df9e96cfd31660  com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.pom
 3f4c950aaa51686e6fddd76904f83f7b30f72eb19d2c8bd181b7f9fdca0de6d6  io/opentelemetry/instrumentation/opentelemetry-instrumentation-annotations/2.28.0/opentelemetry-instrumentation-annotations-2.28.0.pom
@@ -303,6 +303,7 @@
 463f4f89638aae82c654b3f2842e8d03f7a0d48194c426046dd9c95ce06326ee  com/github/ben-manes/caffeine/caffeine/3.1.8/caffeine-3.1.8.pom
 468a1262e9aaa5febf9d604e2836267f815351f2b4520f28fb17f53c71e33554  org/apache/maven/maven-parent/43/maven-parent-43.pom
 469b96d495081e2a51c57c23862f6d3c26b10de0c703edef4c84ad0f5ef8eeb7  io/opentelemetry/opentelemetry-sdk-metrics/1.40.0/opentelemetry-sdk-metrics-1.40.0.jar
+46ccbde88012d946723b0ce95e29ba6c4173fadc539ec0d56336c2b7ee254de0  com/github/thxmasj/backend/transport-kafka-modules/0.3.2/transport-kafka-modules-0.3.2.pom
 46d7a7a3062bf49c07f0fda3fce4c2c65809c08365b91a39d3004384daf8e0b8  com/github/thxmasj/backend/kafka-common/0.1.0/kafka-common-0.1.0.pom
 47504a3ce71d73a1b0af07675546b8d8c5af87f82ef12b6381f9eb3c17dd5a5b  commons-codec/commons-codec/1.23.0/commons-codec-1.23.0.jar
 47c7b0e65718ca89df6fdf5cb3f24a49e076cacd9499236c7e18ad78e993cddb  org/codehaus/plexus/plexus-build-api/1.2.0/plexus-build-api-1.2.0.pom
@@ -404,12 +405,12 @@
 59f40c92b9f525bb6ca6f8845ec63b13dab18c3c1da93d17620cb8d2ea4c61b8  org/apache/maven/doxia/doxia/2.0.0/doxia-2.0.0.pom
 5a10070abfeb4966ec4d580961dcc4e7f69fa83ab25242f92c1765efb07b8606  io/grpc/grpc-core/1.57.2/grpc-core-1.57.2.jar
 5a15fdba22669e0fdd06e10dcce6320879e1f7398fbc910cd0677b50672a78c4  org/sonatype/plexus/plexus-cipher/1.4/plexus-cipher-1.4.jar
-5a4a024ad467f6f2526b1c9b19a2ba4af7c5f26d353320a63d845979f5f9fed1  com/github/thxmasj/backend/kafka-common/0.3.1/kafka-common-0.3.1.pom
 5a597b88dba795090e77015bcdf53461b41d45da2d7d1764e4ece8b30a226fcd  org/apache/velocity/tools/velocity-tools-parent/3.1/velocity-tools-parent-3.1.pom
 5a776a05040976fa70360d45d89ab28cf576b3664382177e2317ba3100496407  com/github/thxmasj/backend/transport-kafka-libs/0.3.0/transport-kafka-libs-0.3.0.pom
 5aacda89be38563bdf3bfac79333616c0802ca617070dea66ba649507c994441  io/airlift/aircompressor/0.27/aircompressor-0.27.pom
 5adeeae2beb35a3bc7133c470b7818a69e2df830798a510b6d786e1626aff552  org/jetbrains/kotlin/kotlin-bom/2.5.0/kotlin-bom-2.5.0.pom
 5b1570b4175a4473350d5fc70d9e3d37bea5dbb521fb76ba631314d97cc02831  io/netty/netty-resolver-dns-classes-macos/4.2.22.Final/netty-resolver-dns-classes-macos-4.2.22.Final.jar
+5b3671e0654b55a2b68f873c9cca5d56f9b3f747faeaa56c54050f15d4fde2d7  com/github/thxmasj/backend/kafka-functions/0.3.2/kafka-functions-0.3.2.pom
 5b8df2699933ea898aa50d4def4fc2226b15e6f4d993e373a16070f7ed480216  com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0.pom
 5bad1de4f101447659f89d089868ccbad64a68cc503d2d65410b51f6904aa061  org/apache/httpcomponents/httpcomponents-client/4.5.14/httpcomponents-client-4.5.14.pom
 5bb8a198adb597c30204b4f1c336fdb3d2816536403e9ad3349ab200032e5445  org/apache/commons/commons-digester3/3.2/commons-digester3-3.2.pom
@@ -421,7 +422,6 @@
 5f2ec152deea0011b17ad79588103632e24d6f6783dabfb238b0c091d7344c1b  ca/uhn/hapi/fhir/org.hl7.fhir.validation/6.10.3/org.hl7.fhir.validation-6.10.3.pom
 5f448a021d88c96f3840dfe619128d62e5cfb62712cd6e66dca8a7704945b06e  org/apache/commons/commons-compress/1.26.1/commons-compress-1.26.1.pom
 5f4b94dd3065a7764c37fa15de2ad6d81f40d59f8cb33f17d181c6384fb7a72e  org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom
-606f321ee97cc00c80eca89ddeb57a6ef0ce3a930c24a749a03e7d9c1a816191  com/github/thxmasj/backend/kafka-outbox/0.3.1/kafka-outbox-0.3.1.pom
 6072dd103bdba3199584c5b73ed45b00567cd3ea918e2160b10bc7437c9e8181  org/apache/maven/shared/maven-shared-components/43/maven-shared-components-43.pom
 60778c1ea407a3ba0a7f0f09df099e8272278e8abc29822c9cf50e1a052f1b75  io/grpc/grpc-protobuf-lite/1.57.2/grpc-protobuf-lite-1.57.2.pom
 60d146cc543ea96e3df6eb544527365d7a9e6fba1c93307192c19c8ebd46b1a7  com/fasterxml/oss-parent/81/oss-parent-81.pom
@@ -449,7 +449,6 @@
 64d0edb5f21cfff600b1c3ab7d45f9754cd18ba5fbf83b3d1bb7c4849437d8e3  org/apache/maven/shared/maven-shared-components/34/maven-shared-components-34.pom
 653432ed213573b6b209deb7346dc2ed89f20e647dbdb6fc868051b334b31d27  org/codehaus/plexus/plexus-io/3.6.0/plexus-io-3.6.0.pom
 658be09577329b35f94de99675bf0efc7236e9961b5c785f332aa47f229471f0  org/apache/maven/maven-api/4.0.0-alpha-9/maven-api-4.0.0-alpha-9.pom
-658dc2f0cd1a8d507cd82f08f924e67576b26f9b4d0b9d1ecc828282b52c6b75  com/github/thxmasj/backend/transport-kafka-libs/0.3.1/transport-kafka-libs-0.3.1.pom
 665788087128fe6c3af9d0252448532af978711766481db49396bf0325a26cad  org/apache/logging/log4j/log4j-bom/2.25.3/log4j-bom-2.25.3.pom
 66778f4d0597bce63f91ec000c575cc029b3201f7dd092cb808875155b3e86a1  com/squareup/okio/okio-jvm/3.16.4/okio-jvm-3.16.4.pom
 669ac9e6f4ffbad845f43fdf91a9a0bfde7ae25b38c937de689d6f15b0f089c6  io/netty/netty-resolver/4.2.22.Final/netty-resolver-4.2.22.Final.jar
@@ -492,6 +491,7 @@
 6f154c4eb3bc50dd609e794b364fd18661a4b0b91c7e4a0810127a7620e30603  org/apache/maven/plugin-tools/maven-plugin-annotations/3.7.0/maven-plugin-annotations-3.7.0.jar
 6f19638994e8357b4ed734696f992057efaafa1235673998133299798e2ccddb  org/apache/commons/commons-parent/64/commons-parent-64.pom
 6f6a9b05f40e8e84af4aa9576f6b1e435ded6d5b56931b2a269b697bf72ce49d  org/codehaus/plexus/plexus-velocity/2.2.0/plexus-velocity-2.2.0.pom
+6f7b1290f6ee74dfdd7488ed921a9b2dfbd4b12eff0a87ede995035ba63149cb  com/github/thxmasj/backend/kafka-inbox/0.3.2/kafka-inbox-0.3.2.pom
 70709ad646f5aa57bb44e2a8b4f3de4993b108202ba095bd164e41cdc3181e70  org/apache/maven/maven-parent/30/maven-parent-30.pom
 7151096781074c2d3edd86fdddc9e24d69f47d15d5cbd42fca481c47712d92a1  io/opentelemetry/instrumentation/opentelemetry-instrumentation-annotations/2.26.1/opentelemetry-instrumentation-annotations-2.26.1.pom
 7157b622a0d6885cb5526a10f1220ddf090dbb52ca2fe38c32cc69c4f1530788  net/bytebuddy/byte-buddy/1.18.3/byte-buddy-1.18.3.pom
@@ -649,7 +649,6 @@
 931b55cc96381620ea4ca19e563390b04ace42a2db577a3fcaab5c10364e615c  commons-net/commons-net/3.9.0/commons-net-3.9.0.pom
 934171640fbd3d2495c50b79b0d9adb11e2c83e65bad157df8fe34bcac0ff798  org/sonatype/plexus/plexus-build-api/0.0.7/plexus-build-api-0.0.7.jar
 9342c89dfef572265007c5821ed293ebc1f587ade4a80443a55df3c00fb6d39a  com/github/thxmasj/backend/http-outbox/0.5.0/http-outbox-0.5.0.jar
-9374b1dcb562949b4f8cdb5f92edfeb12c33b3ee50188c1e19ff39d25b651e51  com/github/thxmasj/backend/kafka-inbox/0.3.1/kafka-inbox-0.3.1.jar
 937b44d869c059c39f07ae194d8cd6219f5aebf2200ef9707f0b50b7837da281  org/tukaani/xz/1.12/xz-1.12.pom
 9384dd603657b60626e1a1db34854b115e4a06d898aec1f25ead40abbb6c03d7  org/jetbrains/kotlin/kotlin-build-tools-api/2.5.0/kotlin-build-tools-api-2.5.0.pom
 938a2d08fe54050d7610b944d8ddc3a09355710d9e6be0aac838dbc04e9a2825  org/reflections/reflections/0.10.2/reflections-0.10.2.jar
@@ -667,13 +666,11 @@
 95c63c1a55b22dd6453890a419cc1a640f790bbf7d8ae82db1e30aefefb08888  org/tukaani/xz/1.10/xz-1.10.jar
 965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397  org/jetbrains/annotations/13.0/annotations-13.0.pom
 965ed28912cf1ae4c628112c4009e0c19819bc44ed5db8af54ee5eda21036a3e  org/codehaus/plexus/plexus-io/3.5.0/plexus-io-3.5.0.jar
-9680e130aa6e970372a38fa767ff32cc5a955d5b4ef890151e19f12669a4b282  com/github/thxmasj/backend/transport-kafka-parent/0.3.1/transport-kafka-parent-0.3.1.pom
 96b9cc44439191d2d0635974e2d44e768736b4fb2abcb65f94cd95e41912fa8b  org/codehaus/plexus/plexus-utils/4.0.1/plexus-utils-4.0.1.jar
 973b92508b62cc1571f5aad582a8e1c0702b7fc327ff06c40ba488e0272cb292  org/jetbrains/kotlin/kotlin-stdlib/2.5.0/kotlin-stdlib-2.5.0.pom
 97b79ec3f2c0a6313a0c2df51ce1abdf8907e6531803467b81efcaaf99b35161  com/google/guava/guava/33.8.0-jre/guava-33.8.0-jre.jar
 980d665d83fed04665134f0578e507442a0e750691073784391b0a7988724a75  org/apache/commons/commons-lang3/3.11/commons-lang3-3.11.pom
 982e26f403f0afc31eb0cf0bf52143bc2c8fb0f3eac92550db278f5ad53320c6  org/jetbrains/kotlin/kotlin-stdlib-jdk7/2.5.0/kotlin-stdlib-jdk7-2.5.0.pom
-98488f5ef796aeaf7c59f03c8d310bf9f3918a5f92eb52115a8edda9e40b7f02  com/github/thxmasj/backend/kafka-functions/0.3.1/kafka-functions-0.3.1.jar
 984bbce43cc44c5af00d74b67352d8876900460d7b9c1dde3e95325d0e57af44  io/netty/netty-transport/4.2.22.Final/netty-transport-4.2.22.Final.jar
 9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5  org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar
 98656aa9a4841078ac7efde2ae7fdaa87724c1f504afea7a4151acd3ed066fc2  org/eclipse/sisu/sisu-inject/1.0.0/sisu-inject-1.0.0.pom
@@ -712,6 +709,7 @@ a177f84e01c3829a357b8f135686ae7dd8c35d1c2089a390ef089340aa47cd21  org/apache/mav
 a17955976070c0573235ee662f2794a78082758b61accffce8d3f8aedcd91047  org/apache-extras/beanshell/bsh/2.0b6/bsh-2.0b6.jar
 a202f20668a7ad0c53d89200d2c9564f6c2ca5c5b8ddf12625740ed8edb6542c  io/netty/netty-transport-native-epoll/4.2.22.Final/netty-transport-native-epoll-4.2.22.Final.pom
 a20ca7fafc29c74b4f87e57f4eef767e63af28803e6f58c2764f1306c4eab857  com/github/thxmasj/backend/transport-kafka-modules/0.2.0/transport-kafka-modules-0.2.0.pom
+a26001357b00f2e651c2a7dc2e16421e8fb4736f79fb1977d26ff705f9832acf  com/github/thxmasj/backend/kafka-inbox/0.3.2/kafka-inbox-0.3.2.jar
 a27e1581a94cb219bc4c3086d1c60bff543d365fe065b9f4de033641908b88da  org/jetbrains/kotlin/kotlin-scripting-compiler-impl-embeddable/2.5.0/kotlin-scripting-compiler-impl-embeddable-2.5.0.jar
 a284d5af9833f4e8fd7e275b1473deeb208e421f79b010ef2b875ac8e8b82e26  com/github/thxmasj/backend/backend-libs/0.6.4/backend-libs-0.6.4.pom
 a2af247ec4db6eb8947e18e23e0433e4871a7c5d0a40e1f92e46ede54ae1defe  org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0.jar
@@ -845,6 +843,7 @@ bea147fe202e23be448053f8b61e1f27633b9ffb309e273a2e053a6c62366caa  org/junit/plat
 bed25293fabbf59e048f67f88e55140ebc1cfa4fa899e397545d0193e866a65c  net/javacrumbs/future-converter/future-converter-java8-common/1.2.0/future-converter-java8-common-1.2.0.jar
 bf22dbb565ee8f02fa5c84cf4d8e126a1b9ed4aae209454815f24393ff631e0d  org/jetbrains/kotlin/kotlin-compiler-embeddable/2.5.0/kotlin-compiler-embeddable-2.5.0.pom
 bf5fcaab272f54cbcf1bbe77c3bd963c821c9abad2058708bf0bed3c875494ca  org/checkerframework/checker-qual/3.42.0/checker-qual-3.42.0.pom
+bfed2676213b1f167883b07262330caacecd9eb83b1cd26c35e2dc5b7969f453  com/github/thxmasj/backend/transport-kafka-parent/0.3.2/transport-kafka-parent-0.3.2.pom
 c01c4cda5e408f41ed1d83e4a0a170cf53801b6338aba49f0f904786bc1214fc  commons-codec/commons-codec/1.17.0/commons-codec-1.17.0.pom
 c07d67161cdf7f8fdce4cd921be5d3cccb9e2c259105ca1afeb772cbcb0cbec5  org/codehaus/plexus/plexus-xml/3.0.0/plexus-xml-3.0.0.pom
 c0870a6e68e160851cc7c1108ffc77198edf90715520d1a87c50484e7281c06e  org/apache/maven/resolver/maven-resolver/1.9.25/maven-resolver-1.9.25.pom
@@ -1033,13 +1032,14 @@ ea0cc89c5d5d5890322bc1e6d44b0fe8cf28566dc5b79776d23545be2bf87b19  com/github/thx
 ea0fb93dafec8adde218ce2a11f0f84ebec2b822c1d9be8b2ed9cd61ed654cf3  org/eclipse/sisu/org.eclipse.sisu.inject/1.0.0/org.eclipse.sisu.inject-1.0.0.pom
 ea297dcd114136e8b8e8b630230d52a76c2fc69f6c5db25d672b1857000728b8  org/apache/apache/35/apache-35.pom
 ea7f79be26f6e1a519509fac16eeb3398c830f415f61dd6ea2132d3c7c34ac7e  tools/jackson/jackson-bom/3.3.1/jackson-bom-3.3.1.pom
+eb25c22d43d32a0ba485a470f47e80bbe8fcb9a40791f38dc68d9fcafc2cd04c  com/github/thxmasj/backend/kafka-outbox/0.3.2/kafka-outbox-0.3.2.pom
 ebfffb41861ab1ccc989de2c9c2d11924e5ddded2728b053f5f2fddc8409c0e1  org/junit/jupiter/junit-jupiter/6.1.3/junit-jupiter-6.1.3.pom
 ec0c2694d9958218506861f70a4c202efa746d7675b3a61ddcd95be43715f6ab  eu/maveniverse/maven/parent/parent/52/parent-52.pom
 ec6941a0e328a2380b70db2e8b4f653e89a598c8b8d478d764644f34b85c3b22  com/github/thxmasj/backend/kafka-outbox/0.2.0/kafka-outbox-0.2.0.jar
 ec90bafacbc9414d5415cadbccda5fcbf4f59560c2d921cc8e7712bb4588bcfc  ca/uhn/hapi/fhir/hapi-fhir-structures-r4/9.0.1/hapi-fhir-structures-r4-9.0.1.jar
 ecb65ad107a370a1fda03ce622c34aecd300f05c7132bef029dd1f72ec2a13ca  io/opentelemetry/opentelemetry-sdk-logs/1.40.0/opentelemetry-sdk-logs-1.40.0.jar
 eccc7a7d4c4eba8a694512cc18ad266b988df0e4cc89b057d0a257599fdae631  com/pulumi/random/4.21.6/random-4.21.6.pom
-ecd8be6190c0d61b2a1a704534d5f263baffeed6521de9c3dae6bdab4c5332d8  com/github/thxmasj/backend/transport-kafka-modules/0.3.1/transport-kafka-modules-0.3.1.pom
+ecf7a723a48c0e21516cb7868658e495cd6cd5cf7431976a648e161c97fd84f3  com/github/thxmasj/backend/kafka-outbox/0.3.2/kafka-outbox-0.3.2.jar
 ed2dcc7855bd460bccc93a1bf0c962e63b566ff7d8f1ded0f1f2593ba8183aaf  org/junit/junit-bom/5.14.2/junit-bom-5.14.2.pom
 ed78a07507e3d1173c0b4b019c0b0758cd8cc7cd2bb60f8e14039cc4a9a3cfa1  org/graalvm/sdk/word/25.5.5.0.3/word-25.5.5.0.3.pom
 ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb  org/ow2/asm/asm/9.10.1/asm-9.10.1.jar
