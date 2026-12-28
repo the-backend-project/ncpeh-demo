@@ -353,7 +353,6 @@
 4dd776a610fa3347c5e9d7b3589e238142f0798a1d340766195db5735dde7632  com/pulumi/pulumi/1.40.7/pulumi-1.40.7.jar
 4e244b64e35a0e6b3888da24641039bdbcbf65d3232225c88b4c0f787d2cefa6  com/github/thxmasj/backend/backend-modules/0.5.0/backend-modules-0.5.0.pom
 4e902ec556fc6598b41c2952ec1573edc815037e7330ec4922eab619422686e2  org/codehaus/woodstox/stax2-api/4.2.2/stax2-api-4.2.2.pom
-4eb34a9f461770c0b22275862e162fd95f9a2ac5885e97d6043eb39a83a62d09  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.jar
 4ed44560b07f8448479dfd1e83a422ba4e83e60b36e51b2871ac502a6d5c1bea  org/apache/commons/commons-parent/73/commons-parent-73.pom
 4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720  org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar
 4ef1fe0c327fc1521d1d753b0b1c4a875a54bd14ebded3afff0ca395320b6ea9  com/google/api/grpc/proto-google-common-protos/2.17.0/proto-google-common-protos-2.17.0.jar
@@ -501,6 +500,7 @@
 6d60134c7644852574cca4caa37573206b21ff21439fd3203c42785d071166b9  com/github/luben/zstd-jni/1.5.7-4/zstd-jni-1.5.7-4.pom
 6d69339f6ac9afe87be1e018597bf088b9fe53194de7bd30c69a4d905954004a  io/opentelemetry/opentelemetry-api/1.62.0/opentelemetry-api-1.62.0.pom
 6e72870f8a2f49c215f0a07dee97275ed4ca793f988ce6bc416835aa91edb093  ca/uhn/hapi/fhir/org.hl7.fhir.dstu3/6.10.3/org.hl7.fhir.dstu3-6.10.3.jar
+6ecfa22e0999b69484f40c306d4bf253651a9c8e6d4a316897cba71ac999835e  com/github/thxmasj/backend/deploy/deploy-azure/0.10.0/deploy-azure-0.10.0.jar
 6f154c4eb3bc50dd609e794b364fd18661a4b0b91c7e4a0810127a7620e30603  org/apache/maven/plugin-tools/maven-plugin-annotations/3.7.0/maven-plugin-annotations-3.7.0.jar
 6f19638994e8357b4ed734696f992057efaafa1235673998133299798e2ccddb  org/apache/commons/commons-parent/64/commons-parent-64.pom
 6f6a9b05f40e8e84af4aa9576f6b1e435ded6d5b56931b2a269b697bf72ce49d  org/codehaus/plexus/plexus-velocity/2.2.0/plexus-velocity-2.2.0.pom
@@ -858,6 +858,7 @@ bea12e747708d25e73410ca1c731ebdfa102e8bdb6ec7d81bd4522583b234bcc  org/codehaus/p
 bea147fe202e23be448053f8b61e1f27633b9ffb309e273a2e053a6c62366caa  org/junit/platform/junit-platform-commons/1.14.5/junit-platform-commons-1.14.5.pom
 bed25293fabbf59e048f67f88e55140ebc1cfa4fa899e397545d0193e866a65c  net/javacrumbs/future-converter/future-converter-java8-common/1.2.0/future-converter-java8-common-1.2.0.jar
 bf22dbb565ee8f02fa5c84cf4d8e126a1b9ed4aae209454815f24393ff631e0d  org/jetbrains/kotlin/kotlin-compiler-embeddable/2.5.0/kotlin-compiler-embeddable-2.5.0.pom
+bf3e3d8549744727dcf86b1c646352f3c45b9883dbf0421ffc4c736092795628  com/github/thxmasj/backend/deploy/deploy-azure/0.10.0/deploy-azure-0.10.0.pom
 bf4c984030cd3d9f8f92e7d307a8ac5d518a53c53140005983c33ff5d4763b55  org/apache/maven/plugins/maven-source-plugin/3.5.0/maven-source-plugin-3.5.0.pom
 bf5fcaab272f54cbcf1bbe77c3bd963c821c9abad2058708bf0bed3c875494ca  org/checkerframework/checker-qual/3.42.0/checker-qual-3.42.0.pom
 c01c4cda5e408f41ed1d83e4a0a170cf53801b6338aba49f0f904786bc1214fc  commons-codec/commons-codec/1.17.0/commons-codec-1.17.0.pom
@@ -1028,7 +1029,6 @@ e4bb54753c36a27a0e5d70154a5034fedd8feac4282295034bfd483d6c7aae78  com/google/and
 e4ce1376cc2735e1dde220b62ad0913f51297704daad155a33f386bc5db0d9f7  org/checkerframework/checker-qual/3.37.0/checker-qual-3.37.0.jar
 e4ed6c669620366f993920659fe0ac7cbc83d753dbc0dc0eb1e529973af96f23  com/googlecode/javaewah/JavaEWAH/1.2.3/JavaEWAH-1.2.3.pom
 e50cd9ff379f4371f7ff2c2cac517961f3d2f67edf80908753c7bd506b913d7e  org/apache/maven/maven/4.0.0-alpha-9/maven-4.0.0-alpha-9.pom
-e539482249a7811a7babcc6511f9e9bc9d41b5b20b1ab2aea66c83fb41f37a56  com/github/thxmasj/backend/deploy/deploy-azure/0.9.6/deploy-azure-0.9.6.pom
 e55fe35b95cf499e5092f146c6613984cff896a8947c2f347ab88270f11acb76  org/apache/maven/plugins/maven-compiler-plugin/3.14.0/maven-compiler-plugin-3.14.0.jar
 e56188aa8ce51278006aa90bc7e0f304a81e2f1219f462e7d21f262535cd2795  org/sonatype/forge/forge-parent/5/forge-parent-5.pom
 e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c  com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar
