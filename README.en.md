@@ -412,7 +412,7 @@ request, with the same scripts that start them locally. The tests are at several
 
 Two checks run the whole chain, with the native images and the backend project's identity provider:
 `bin/check-compose.sh` in Compose, which CI runs for every pull request (see [Running](#running)), and
-`bin/check-azure.sh` in the stack on Azure, without which every deployment from `deploy.yml` fails (see [Deploying a
+`bin/check-azure.sh` in the stack on Azure, without which every deployment from `release.yml` or `deploy.yml` fails (see [Deploying a
 release](#deploying-a-release)). Both ask for a summary as `ncp-se`, and see the disclosure in the patient's access
 log, in the page the patient signs in to with the eID stub. `bin/check-compose.sh` also signs in as a doctor to the
 treatment app and looks a summary up.
@@ -422,15 +422,18 @@ treatment app and looks a summary up.
 The work is split into issues on the [project board](https://github.com/orgs/the-backend-project/projects/1), and each
 issue is solved in a branch and a pull request of its own, which closes it. `main` only takes changes through pull
 requests, after review, and once the build and the tests above have passed. The README is kept in step with the code
-in the same pull request, in Norwegian and English. A release is made from `main` (see [Releasing](#releasing)), and
-deployed by a workflow that checks that it answers.
+in the same pull request, in Norwegian and English. A pull request is squash-merged, with its title, a Conventional
+Commit, as the commit's title, and released and deployed if the title says it changes what the demo runs (see
+[Deploying each merged pull request](#deploying-each-merged-pull-request)), by workflows that check that the
+deployment answers.
 
 ## Releasing
 
 A release publishes the images of the processes to the GitHub Container Registry, so that a deployment takes an image
-built by CI for a known version instead of building one. Someone who can write to the repository makes it from `main`,
-once the build of `main` has passed, by creating a GitHub release whose tag is the version, without a `v`. The workflow
-`release.yml` then sets the version of the modules to the tag, builds the jars, and builds and pushes each image for
+built by CI for a known version instead of building one. A release is made for each pull request merged that changes
+what the demo runs (see [Deploying each merged pull request](#deploying-each-merged-pull-request)), or by someone who
+can write to the repository, from `main` once its build has passed, by creating a GitHub release whose tag is the
+version, without a `v`. The workflow `release.yml` then sets the version of the modules to the tag, builds the jars, and builds and pushes each image for
 `linux/amd64`, without quick build mode, labelled with the repository and the version:
 
 | Image | Built from |
@@ -441,8 +444,8 @@ once the build of `main` has passed, by creating a GitHub release whose tag is t
 | `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
 
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
-by which a deployment pins the image it runs, as a tag can be pushed again. The workflow `deploy.yml` deploys a release
-to Azure (see [Deploying a release](#deploying-a-release)). A push which ghcr.io denies is tried again up to three
+by which a deployment pins the image it runs, as a tag can be pushed again. Once the four images are published,
+`release.yml` deploys the release to Azure (see [Deploying a release](#deploying-a-release)). A push which ghcr.io denies is tried again up to three
 times, 30, 60 and 90 seconds later, as ghcr.io denies the first push of a new package while it sets the package up. If
 an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes each
@@ -451,6 +454,33 @@ project.
 
 The identity provider isn't built from this repository: the backend project publishes its image with its own releases
 (see [The images of a release](https://the-backend-project.github.io/backend/deployment/#the-images-of-a-release)).
+
+### Deploying each merged pull request
+
+A pull request merged into `main` is released and deployed if it changes what the demo runs, as its title says. The
+pull requests are squash-merged with their titles as the commits' titles, which are
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), such as `fix: Log the disclosure of a summary
+that is refused`, and the workflow [Check the title](.github/workflows/check-title.yml) checks the title of a pull
+request:
+
+| Type | Released and deployed | Version |
+|---|---|---|
+| `feat` | Yes | The next minor version |
+| `fix`, `perf`, `revert` | Yes | The next patch version |
+| `docs`, `test`, `ci`, `build`, `refactor`, `style`, `chore` | No | |
+| A title without one of the types | No, and the run warns of it | |
+
+A breaking change, marked by `!` after the type, as in `feat!: ...`, raises the minor version below 1.0.0, and the major
+version after it. Once the build of `main` passes, the workflow
+[`release-merged.yml`](.github/workflows/release-merged.yml) creates the release on the commit, with the reusable
+workflow `release-app.yml` of the agents repository, if the commits since the last release call for it, and the
+release starts `release.yml`, which publishes the images and deploys them. So two pull requests merged one after the
+other are released in order, and a `docs:` pull request merged after a `fix:` one releases the fix, once the build of
+the `docs:` commit passes. The release is created with a token of the organization's GitHub App, as one created with
+the workflow's own token wouldn't start `release.yml`, so the repository needs the variable `SYNC_APP_CLIENT_ID` and the
+secret `SYNC_APP_PRIVATE_KEY`, which an owner of the organization sets; see
+[Deploying each merged pull request](https://github.com/the-backend-project/agents#deploying-each-merged-pull-request)
+in the agents repository.
 
 ## Deploying to Azure
 
@@ -534,15 +564,17 @@ checks what each app is given, under Pulumi's mocks.
 
 ### Deploying a release
 
-The workflow `deploy.yml` deploys a release (see [Releasing](#releasing)) to the stack `demo`. Run it from the Actions
-tab, or with `gh workflow run deploy.yml`, optionally with `-f tag=<version>`. Without a tag it deploys the latest
-release. It sets `release` to the release's tag, and takes the identity provider's image from `compose.yaml` at that
-tag, the one the release of the backend project in `backend.version` published. Then it calls the workflow
+Each release is deployed to the stack `demo` by `release.yml`, once its images are published (see
+[Releasing](#releasing)), and an earlier release can be deployed again by hand with the workflow `deploy.yml`. Run it
+from the Actions tab, or with `gh workflow run deploy.yml`, optionally with `-f tag=<version>`. Without a tag it
+deploys the latest release. Both set `release` to the release's tag, and take the identity provider's image from
+`compose.yaml` at that tag, the one the release of the backend project in `backend.version` published. Then they call
+the workflow
 [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) of the
 agents repository. That workflow logs in to Azure with OpenID Connect and to ghcr.io, sets those two in the stack's
 configuration, and runs `pulumi up`, whose program finds the release's four images on ghcr.io and pins them by digest,
-as a local `pulumi up` does (see [Deploying](#deploying)). It also builds the Pulumi program from the branch the workflow
-is run from, normally `main`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
+as a local `pulumi up` does (see [Deploying](#deploying)). It also builds the Pulumi program from the commit the
+workflow is run from: the release's tag for `release.yml`, and the branch, normally `main`, for `deploy.yml`. Last, it runs `bin/check-azure.sh demo`, and the deployment fails if that check fails. The
 check asks for a summary as `ncp-se`, through the deployed identity provider and API, and looks its disclosure up in the
 citizen portal's access log, and in its page, signed in with the eID stub as Ingrid Haugen, as `bin/check-compose.sh`
 does in Compose. It retries each step for up to 10 minutes,
