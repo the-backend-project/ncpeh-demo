@@ -1,9 +1,10 @@
 name: Deploy
 
-# Deploys a release to the stack demo in Azure, with the workflow deploy-azure.yml of the-backend-project/agents, and
-# checks with bin/check-azure.sh that a summary is answered and its disclosure logged. The Pulumi program deploys the
-# images release.yml published for the release, which it finds on ghcr.io and pins by digest itself, and the identity
-# provider's the one of compose.yaml at the release's tag.
+# Deploys a release to the stack demo in Azure by hand, e.g. to deploy an earlier release again, as release.yml deploys
+# each release once its images are published. It deploys with the workflow deploy-azure.yml of
+# the-backend-project/agents, and checks with bin/check-azure.sh that a summary is answered and its disclosure logged.
+# The Pulumi program deploys the images release.yml published for the release, which it finds on ghcr.io and pins by
+# digest itself, and the identity provider's the one of compose.yaml at the release's tag.
 # The stack's configuration, with its keys and secrets, is modules/tools/deploy/Pulumi.demo.yaml, and the GitHub
 # environment azure is set up by bin/bootstrap-github.sh of deploy-azure (see "Deploying a release" in README.en.md).
 on:
