@@ -1,0 +1,13 @@
+name: Check the title
+
+# Checks that the title of a pull request is a Conventional Commit, which its squash-merged commit gets as its title, and
+# release-merged.yml decides by whether to release and deploy (see "Deploying each merged pull request" in README.en.md)
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  title:
+    uses: the-backend-project/agents/.github/workflows/check-pr-title.yml@main
+    permissions:
+      contents: read
