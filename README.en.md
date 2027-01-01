@@ -433,8 +433,11 @@ A release publishes the images of the processes to the GitHub Container Registry
 built by CI for a known version instead of building one. A release is made for each pull request merged that changes
 what the demo runs (see [Deploying each merged pull request](#deploying-each-merged-pull-request)), or by someone who
 can write to the repository, from `main` once its build has passed, by creating a GitHub release whose tag is the
-version, without a `v`. The workflow `release.yml` then sets the version of the modules to the tag, builds the jars, and builds and pushes each image for
-`linux/amd64`, without quick build mode, labelled with the repository and the version:
+version, without a `v`. The workflow `release.yml` then publishes the images with the reusable workflow `publish.yml` of
+[the-backend-project/agents](https://github.com/the-backend-project/agents#publishing-a-release), which sets the
+version of the modules to the tag, builds the jars, and builds each image for `linux/amd64`, without quick build mode,
+labelled with the repository and the version, and pushes it with the tool of
+[publish](https://github.com/the-backend-project/publish):
 
 | Image | Built from |
 |---|---|
