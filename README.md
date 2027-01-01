@@ -431,8 +431,11 @@ En release publiserer imagene til prosessene til GitHub Container Registry, slik
 bygget for en kjent versjon i stedet for å bygge et. En release lages for hver merget pull request som endrer det
 demoen kjører (se [Utrulling av hver merget pull request](#utrulling-av-hver-merget-pull-request)), eller av noen som
 kan skrive til repositoriet, fra `main` når bygget av `main` har gått gjennom, ved å opprette en GitHub-release med
-versjonen som tag, uten `v`. Workflowen `release.yml` setter så versjonen til modulene til taggen, bygger jar-ene, og bygger og pusher hvert image for
-`linux/amd64`, uten quick build mode, merket med repositoriet og versjonen:
+versjonen som tag, uten `v`. Workflowen `release.yml` publiserer så imagene med den gjenbrukbare workflowen `publish.yml` i
+[the-backend-project/agents](https://github.com/the-backend-project/agents#publishing-a-release), som setter
+versjonen til modulene til taggen, bygger jar-ene, og bygger hvert image for `linux/amd64`, uten quick build mode,
+merket med repositoriet og versjonen, og pusher det med verktøyet i
+[publish](https://github.com/the-backend-project/publish):
 
 | Image | Bygget fra |
 |---|---|
