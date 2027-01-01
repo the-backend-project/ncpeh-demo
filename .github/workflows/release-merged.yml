@@ -1,0 +1,21 @@
+name: Release merged pull requests
+
+# Releases main's head once its build passed, if the titles of the commits since the last release call for it: feat,
+# fix, perf and revert do, other types of Conventional Commits don't, and neither does a title without a type. The
+# release starts release.yml, which builds the images and deploys them. See "Deploying each merged pull request" in
+# README.en.md, and in the README of the-backend-project/agents, whose release-app.yml this calls.
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    uses: the-backend-project/agents/.github/workflows/release-app.yml@main
+    permissions:
+      contents: read
+    with:
+      sha: ${{ github.event.workflow_run.head_sha }}
+    secrets: inherit

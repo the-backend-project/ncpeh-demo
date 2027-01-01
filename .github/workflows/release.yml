@@ -1,81 +1,78 @@
 name: Release
 
+# Publishes the images of a release, created by release-merged.yml for a merged pull request or by hand, and deploys
+# them (see "Releasing" and "Deploying each merged pull request" in README.en.md)
 on:
   release:
     types: [created]
 
 jobs:
   # Publishes the image of each process to ghcr.io, as ghcr.io/the-backend-project/<artifact id>:<tag>, built from the
-  # release's version, so that a deployment takes an image built here rather than building one. The images are built
-  # natively for linux/amd64 and without quick build mode (-Ob), one per job, as the API's takes long. If one fails,
-  # re-run the failed jobs of the run, which build and push only their images.
+  # release's version, so that a deployment takes an image built here rather than building one, with publish.yml of
+  # the-backend-project/agents (see "Publishing a release" in its README). The images are built natively for
+  # linux/amd64 and without quick build mode (-Ob), one per job, as the API's takes long. If one fails, re-run the
+  # failed jobs of the run, which build and push only their images.
   images:
-    runs-on: ubuntu-latest
-    # Fails a hanging build rather than waiting for GitHub's limit of 6 hours
-    timeout-minutes: 45
+    uses: the-backend-project/agents/.github/workflows/publish.yml@main
     # GITHUB_TOKEN reads the backend libraries, the Kafka transport and deploy-azure from GitHub Packages, and pushes
     # the images to ghcr.io
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - module: ncpeh/api
-            image: ncpeh-api
-          - module: sources
-            image: ncpeh-sources
-          - module: portal
-            image: ncpeh-portal
-          - module: treatment
-            image: ncpeh-treatment
+    with:
+      version: ${{ github.event.release.tag_name }}
+      images: >-
+        [{"image": "ncpeh-api", "dockerfile": "modules/apps/ncpeh/api/Dockerfile",
+          "maven-args": "package -DskipTests -pl :ncpeh-api -am"},
+         {"image": "ncpeh-sources", "dockerfile": "modules/apps/sources/Dockerfile",
+          "maven-args": "package -DskipTests -pl :ncpeh-sources -am"},
+         {"image": "ncpeh-portal", "dockerfile": "modules/apps/portal/Dockerfile",
+          "maven-args": "package -DskipTests -pl :ncpeh-portal -am"},
+         {"image": "ncpeh-treatment", "dockerfile": "modules/apps/treatment/Dockerfile",
+          "maven-args": "package -DskipTests -pl :ncpeh-treatment -am"}]
+      servers: github github-transport-kafka github-deploy-azure
+
+  # The settings of the stack for the release, one key=value on each line, as in deploy.yml: the release, whose images
+  # the program finds, and the identity provider's image, which isn't one of them, read from compose.yaml at the
+  # release's tag
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      config: ${{ steps.config.outputs.config }}
     env:
-      VERSION: ${{ github.event.release.tag_name }}
-      MODULE: ${{ matrix.module }}
-      IMAGE: ${{ matrix.image }}
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      # Restores the Maven repository of the job build of build.yml, which resolves most of what packaging the jars
-      # needs, and doesn't save one of its own
-      - name: Set up Maven
-        uses: the-backend-project/agents/.github/actions/set-up-maven@main
-        with:
-          servers: github github-transport-kafka github-deploy-azure
-      # The modules depending on each other at the release version have no recorded checksums, as in the release of
-      # the backend libraries, so missing checksums are allowed, while mismatches still fail the build
-      - name: Build the jars
+      - id: config
         run: |
-          mvn -B versions:set -DnewVersion=$VERSION -DgenerateBackupPoms=false
-          mvn -B package -DskipTests -pl :$IMAGE -am \
-            -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Log in to ghcr.io
-        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # The labels link the package to this repository and show its version. ghcr.io denies the first push of a new
-      # package while it sets the package up, after the layers are uploaded, so a failed push is tried again a few
-      # times, which uploads only what is missing.
-      - name: Build and push the image
-        run: |
-          image=ghcr.io/the-backend-project/$IMAGE:$VERSION
-          docker build --platform linux/amd64 -f modules/apps/$MODULE/Dockerfile -t "$image" \
-            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
-            --label org.opencontainers.image.version=$VERSION .
-          for attempt in 1 2 3 4; do
-            if docker push "$image"; then
-              break
-            fi
-            if [ "$attempt" -eq 4 ]; then
-              echo "::error::Pushing $image failed $attempt times"
-              exit 1
-            fi
-            echo "Pushing $image failed, trying again in $((attempt * 30)) seconds"
-            sleep $((attempt * 30))
-          done
-          # A deployment pins the image by its digest
-          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
-          echo "Published \`$image\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Deploying release \`$TAG\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo 'config<<EOF'
+            echo "release=$TAG"
+            gh api "repos/$GITHUB_REPOSITORY/contents/compose.yaml?ref=$TAG" --jq .content | base64 -d \
+              | sed -n 's/^x-identity-provider-image: &identity-provider-image /identityProviderImage=/p'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+  # Deploys the release to the stack demo once its four images are published, as deploy.yml does by hand, whether the
+  # release was made by release-merged.yml for a merged pull request or by hand. The Pulumi program finds the images of
+  # the release on ghcr.io and pins them by digest, and bin/check-azure.sh checks that a summary is answered and its
+  # disclosure logged.
+  deploy:
+    needs: [images, config]
+    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    with:
+      working-directory: modules/tools/deploy
+      stack: demo
+      # The API's jars too, which bin/check-azure.sh runs bin/NcpClient.java with
+      maven-args: -pl :ncpeh-deploy,:ncpeh-api -am
+      servers: github github-transport-kafka github-deploy-azure
+      config: ${{ needs.config.outputs.config }}
+      check: bin/check-azure.sh "$STACK"

@@ -410,7 +410,7 @@ pull request, med de samme skriptene som starter dem lokalt. Testene går på fl
 
 To sjekker kjører hele kjeden, med de native imagene og identitetsleverandøren til backend-prosjektet:
 `bin/check-compose.sh` i Compose, som CI kjører for hver pull request (se [Kjøring](#kjøring)), og
-`bin/check-azure.sh` i stacken i Azure, som hver utrulling fra `deploy.yml` feiler uten (se [Utrulling av en
+`bin/check-azure.sh` i stacken i Azure, som hver utrulling fra `release.yml` eller `deploy.yml` feiler uten (se [Utrulling av en
 release](#utrulling-av-en-release)). Begge ber om et sammendrag som `ncp-se`, og ser utleveringen i pasientens
 innsynslogg, på siden pasienten logger inn på med eID-stubben. `bin/check-compose.sh` logger også inn som lege i
 behandlingsappen og slår opp et sammendrag.
@@ -420,16 +420,22 @@ behandlingsappen og slår opp et sammendrag.
 Arbeidet er delt i issues på [prosjektbrettet](https://github.com/orgs/the-backend-project/projects/1), og hver issue
 løses i en gren og en pull request av sin egen, som lukker den. `main` tar bare imot endringer gjennom pull requests,
 etter review, og når bygget og testene over har gått gjennom. README-en holdes i takt med koden i den samme pull
-requesten, på norsk og engelsk. En release lages fra `main` (se [Utgivelser](#utgivelser)), og rulles ut av en workflow
-som sjekker at den svarer.
+requesten, på norsk og engelsk. En pull request squash-merges, med tittelen sin, en Conventional Commit, som
+commitens tittel, og gis ut og rulles ut hvis tittelen sier at den endrer det demoen kjører (se
+[Utrulling av hver merget pull request](#utrulling-av-hver-merget-pull-request)), av workflows som sjekker at
+utrullingen svarer.
 
 ## Utgivelser
 
 En release publiserer imagene til prosessene til GitHub Container Registry, slik at en utrulling tar et image CI har
-bygget for en kjent versjon i stedet for å bygge et. Noen som kan skrive til repositoriet, lager den fra `main`, når
-bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjonen som tag, uten `v`. Workflowen
-`release.yml` setter så versjonen til modulene til taggen, bygger jar-ene, og bygger og pusher hvert image for
-`linux/amd64`, uten quick build mode, merket med repositoriet og versjonen:
+bygget for en kjent versjon i stedet for å bygge et. En release lages for hver merget pull request som endrer det
+demoen kjører (se [Utrulling av hver merget pull request](#utrulling-av-hver-merget-pull-request)), eller av noen som
+kan skrive til repositoriet, fra `main` når bygget av `main` har gått gjennom, ved å opprette en GitHub-release med
+versjonen som tag, uten `v`. Workflowen `release.yml` publiserer så imagene med den gjenbrukbare workflowen `publish.yml` i
+[the-backend-project/agents](https://github.com/the-backend-project/agents#publishing-a-release), som setter
+versjonen til modulene til taggen, bygger jar-ene, og bygger hvert image for `linux/amd64`, uten quick build mode,
+merket med repositoriet og versjonen, og pusher det med verktøyet i
+[publish](https://github.com/the-backend-project/publish):
 
 | Image | Bygget fra |
 |---|---|
@@ -439,8 +445,8 @@ bygget av `main` har gått gjennom, ved å opprette en GitHub-release med versjo
 | `ghcr.io/the-backend-project/ncpeh-treatment:<version>` | `modules/apps/treatment` |
 
 Imagene bygges parallelt, i én jobb hver, og sammendraget av releasens kjøring lister digesten til hvert image, som en
-utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Workflowen `deploy.yml` ruller ut en release
-til Azure (se [Utrulling av en release](#utrulling-av-en-release)). En push som ghcr.io avviser, prøves på nytt opptil
+utrulling låser imaget den kjører med, siden en tag kan pushes på nytt. Når de fire imagene er publisert, ruller
+`release.yml` ut releasen til Azure (se [Utrulling av en release](#utrulling-av-en-release)). En push som ghcr.io avviser, prøves på nytt opptil
 tre ganger, 30, 60 og 90 sekunder senere, siden ghcr.io avviser den første pushen av en ny pakke mens den setter opp
 pakken. Feiler et image likevel å bygge eller pushe, kjør de feilede jobbene i kjøringen på nytt, som bare bygger og
 pusher sine images. En pakke på ghcr.io er privat når den pushes første gang, og
@@ -449,6 +455,32 @@ pakkene offentlige, under Package settings, Danger Zone, Change visibility, som 
 
 Identitetsleverandøren bygges ikke fra dette repositoriet: backend-prosjektet publiserer imaget med sine egne releaser
 (se [The images of a release](https://the-backend-project.github.io/backend/deployment/#the-images-of-a-release)).
+
+### Utrulling av hver merget pull request
+
+En pull request som merges inn i `main`, gis ut og rulles ut hvis den endrer det demoen kjører, slik tittelen sier.
+Pull requestene squash-merges med titlene sine som commitenes titler, som er
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), som `fix: Log the disclosure of a summary that
+is refused`, og workflowen [Check the title](.github/workflows/check-title.yml) sjekker tittelen til en pull request:
+
+| Type | Gis ut og rulles ut | Versjon |
+|---|---|---|
+| `feat` | Ja | Neste minor-versjon |
+| `fix`, `perf`, `revert` | Ja | Neste patch-versjon |
+| `docs`, `test`, `ci`, `build`, `refactor`, `style`, `chore` | Nei | |
+| En tittel uten en av typene | Nei, og kjøringen advarer om det | |
+
+En brytende endring, merket med `!` etter typen, som i `feat!: ...`, øker minor-versjonen under 1.0.0, og
+major-versjonen etter det. Når bygget av `main` går gjennom, lager workflowen
+[`release-merged.yml`](.github/workflows/release-merged.yml) releasen på commiten, med den gjenbrukbare workflowen
+`release-app.yml` i agents-repositoriet, hvis commitene siden forrige release krever det, og releasen starter
+`release.yml`, som publiserer imagene og ruller dem ut. Slik gis to pull requester som merges etter hverandre, ut i
+rekkefølge, og en `docs:`-pull request som merges etter en `fix:`, gir ut fiksen når bygget av `docs:`-commiten går
+gjennom. Releasen lages med et token fra organisasjonens GitHub App, siden en som lages med workflowens eget token, ikke
+ville starte `release.yml`, så repositoriet trenger variabelen `SYNC_APP_CLIENT_ID` og hemmeligheten
+`SYNC_APP_PRIVATE_KEY`, som en eier av organisasjonen setter; se
+[Deploying each merged pull request](https://github.com/the-backend-project/agents#deploying-each-merged-pull-request)
+i agents-repositoriet.
 
 ## Utrulling til Azure
 
@@ -535,14 +567,16 @@ mocks.
 
 ### Utrulling av en release
 
-Workflowen `deploy.yml` ruller ut en release (se [Utgivelser](#utgivelser)) til stacken `demo`. Kjør den fra
-Actions-fanen, eller med `gh workflow run deploy.yml`, eventuelt med `-f tag=<versjon>`. Uten tag ruller den ut den
-siste releasen. Den setter `release` til releasens tag, og tar imaget til identitetsleverandøren fra `compose.yaml` ved
-den taggen, det som releasen av backend-prosjektet i `backend.version` publiserte. Så kaller den workflowen
+Hver release rulles ut til stacken `demo` av `release.yml` når imagene er publisert (se [Utgivelser](#utgivelser)),
+og en tidligere release kan rulles ut på nytt for hånd med workflowen `deploy.yml`. Kjør den fra Actions-fanen, eller
+med `gh workflow run deploy.yml`, eventuelt med `-f tag=<versjon>`. Uten tag ruller den ut den siste releasen. Begge
+setter `release` til releasens tag, og tar imaget til identitetsleverandøren fra `compose.yaml` ved den taggen, det som
+releasen av backend-prosjektet i `backend.version` publiserte. Så kaller de workflowen
 [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) i
 agents-repositoriet. Den logger inn i Azure med OpenID Connect og på ghcr.io, setter de to i stackens konfigurasjon, og
 kjører `pulumi up`, der programmet finner releasens fire images på ghcr.io og låser dem med digest, slik en lokal
-`pulumi up` gjør (se [Utrulling](#utrulling)). Den bygger også Pulumi-programmet fra grenen workflowen kjøres fra, vanligvis `main`.
+`pulumi up` gjør (se [Utrulling](#utrulling)). Den bygger også Pulumi-programmet fra commiten workflowen kjøres fra:
+releasens tag for `release.yml`, og grenen, vanligvis `main`, for `deploy.yml`.
 Til slutt kjører den `bin/check-azure.sh demo`, og utrullingen feiler hvis sjekken feiler. Sjekken ber om et
 sammendrag som `ncp-se`, gjennom den utrullede identitetsleverandøren og API-et, og slår opp utleveringen i
 innbyggerportalens tilgangslogg, og på siden dens, innlogget med eID-stubben som Ingrid Haugen, slik
