@@ -7,6 +7,7 @@ import com.github.thxmasj.backend.http.Headers
 import com.github.thxmasj.backend.http.HttpRequest
 import com.github.thxmasj.backend.http.HttpRequest.Method
 import com.github.thxmasj.backend.http.HttpResponse
+import com.github.thxmasj.backend.http.inbox.AccessToken
 import com.github.thxmasj.backend.http.inbox.AccessTokenVerifier
 import com.github.thxmasj.backend.http.inbox.DPoPProofs
 import com.github.thxmasj.backend.http.inbox.Form
@@ -71,7 +72,7 @@ object Api {
       .build("Patient summary", UUID.fromString("6f3b2a91-5c47-4e8d-9a16-0b7e4d2c8f53"))
 
   /// The client of a token, the contact point of a country of treatment, which must have its country
-  private fun client(token: String, verified: AccessTokenVerifier.AccessToken): Optional<String> =
+  private fun client(token: String, verified: AccessToken): Optional<String> =
     if (countryOf(token) != null) Optional.of(verified.clientId()) else Optional.empty()
 
   /// The country of the token of a request, which the authorizer has verified

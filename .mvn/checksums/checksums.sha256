@@ -198,6 +198,7 @@
 2a2879671080679543b8ad7fe8762555e2d80e9a51ba2eddd379f5476af7f3f3  com/github/thxmasj/backend/transport-outbox/0.7.3/transport-outbox-0.7.3.pom
 2a5fb485722ea7c807b41c98baf3813e101ae3b4a11510eb8af8004721068adc  com/github/thxmasj/backend/transport-kafka-parent/0.2.0/transport-kafka-parent-0.2.0.pom
 2a70518f4ce0cfc4eec788620ccb6923c86ee89f271e3b04e69746f2306499dd  com/github/thxmasj/backend/kafka-functions/0.3.1/kafka-functions-0.3.1.pom
+2a8824eae9ac4ca878391c575e83ed1b1fc6e4181240ef79496cca0e2b787fc8  com/github/thxmasj/backend/diagram/0.8.0/diagram-0.8.0.jar
 2b1a1c0b60f840ab6488def04cb7769c6f7da32f64c476b38b06b9951890231f  org/apache/maven/surefire/surefire-booter/3.7.0/surefire-booter-3.7.0.pom
 2b3f02f2d0ec3e95884f9ab415596ce627492469c2d8fd75e3fb00fb69532c44  org/sonatype/sisu/sisu-guice/2.1.7/sisu-guice-2.1.7.pom
 2b73ff73bcafdaab15b71b8bec4bc31096dee30fdce5c0d444684813283fee3d  io/projectreactor/netty/reactor-netty-core/1.4.0/reactor-netty-core-1.4.0.jar
@@ -796,6 +797,7 @@ a655b6a5dc00d1bebc91fb2b15c0c7e8aeac9d6bdcf879595505370e27530287  org/junit/juni
 a6961bb371a279e1283db5a85f02af4000002935bcb7e6bf9f1eb3b539597c66  ca/uhn/hapi/fhir/hapi-fhir-base/9.0.1/hapi-fhir-base-9.0.1.jar
 a69724007512b126f140e43494ae8169c9a33a0038ed4c49f980e0c31a34e952  com/github/thxmasj/backend/transport-inbox/0.6.0/transport-inbox-0.6.0.pom
 a6c431425a06f657085ebb587fe4b3d8ce66e0539ee5ae76fbd7a30c03a00d18  io/opentelemetry/instrumentation/opentelemetry-instrumentation-bom/2.26.1/opentelemetry-instrumentation-bom-2.26.1.pom
+a6f20346daad7578f78818a516c6e626a7bedcf3b8ad6a3a48ffc20c5ba7294d  com/github/thxmasj/backend/diagram/0.8.0/diagram-0.8.0.pom
 a6f50cb3f413875c039652269d2a89f8878d0d9fc8cc662fc13591ca20d84758  org/apache/velocity/tools/velocity-tools-generic/3.1/velocity-tools-generic-3.1.pom
 a709ce17111e4149d9b79a5295644e0cd5a8355aec4b2ef4c0436aba7b25d08a  org/iq80/snappy/snappy/0.4/snappy-0.4.pom
 a73029787a92ff5d6cf3e96178f1ee547b89b8dc032564ab86efcc313e5fc1a1  ca/uhn/hapi/fhir/hapi-fhir-validation/9.0.1/hapi-fhir-validation-9.0.1.pom
